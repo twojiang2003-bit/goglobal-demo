@@ -1,6 +1,7 @@
 """Local GoGlobal training launcher backed by the existing US World engine."""
 import argparse
 from collections import deque
+from contextlib import contextmanager
 from decimal import Decimal
 from functools import lru_cache
 from hashlib import blake2s
@@ -566,8 +567,27 @@ def compare(campaign):
                               key=lambda row: row["net"], reverse=True), "best": trials[0]}
 
 
-def create_game_app(database, *, public_origin=None, origin_secret=None, origin_host=None):
+class PostgresQueries:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, parameters=()):
+        return self.connection.execute(query.replace("?", "%s"), parameters)
+
+
+class TrainingPostgres(Store):
+    @contextmanager
+    def db(self, write=False):
+        from psycopg import connect
+
+        with connect(self.path, connect_timeout=6) as connection:
+            yield PostgresQueries(connection)
+
+
+def create_game_app(database, *, public_origin=None, origin_secret=None, origin_host=None, database_url=None):
     hosts = ["localhost", "127.0.0.1", "testclient", "testserver"]
+    if database_url and public_origin is None:
+        raise ValueError("Hosted PostgreSQL requires public training mode")
     app = create_app(database) if public_origin is None else FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     if public_origin is not None:
         parsed = urlsplit(public_origin)
@@ -575,15 +595,17 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
             raise ValueError("Set GOGLOBAL_PUBLIC_ORIGIN to the Pages HTTPS origin, GOGLOBAL_ORIGIN_HOST to the Python hostname and GOGLOBAL_ORIGIN_SECRET to a strong secret")
         hosts.append(origin_host)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
-    store = Store(database)
+    store = TrainingPostgres(database_url) if database_url else Store(database)
     table = "us_training_runs"
     guest_cookie = "__Host-goglobal_guest"
     public_requests = deque()
     with store.db(write=True) as conn:
+        for metadata_table in ("owners", "cache"):
+            conn.execute(f"CREATE TABLE IF NOT EXISTS {metadata_table} (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
         conn.execute("CREATE TABLE IF NOT EXISTS us_training_runs (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
         conn.execute("""CREATE TABLE IF NOT EXISTS us_training_scores (
-            run_id TEXT PRIMARY KEY, player TEXT NOT NULL, net_cents INTEGER NOT NULL, orders INTEGER NOT NULL,
-            spend_cents INTEGER NOT NULL)""")
+            run_id TEXT PRIMARY KEY, player TEXT NOT NULL, net_cents BIGINT NOT NULL, orders BIGINT NOT NULL,
+            spend_cents BIGINT NOT NULL)""")
         conn.execute("CREATE INDEX IF NOT EXISTS us_training_scores_rank ON us_training_scores(net_cents DESC, orders DESC, player)")
 
     def guest_signature(token):
@@ -844,13 +866,14 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8420)
+    parser.add_argument("--port", type=int, default=os.getenv("PORT", "8420"))
     parser.add_argument("--database", default=os.getenv("GOGLOBAL_V1_DB", str(ROOT.parent.parent / "experiments" /
                         "goglobal-engine" / "v1" / "state.local.sqlite")))
     args = parser.parse_args()
     public_origin = os.getenv("GOGLOBAL_PUBLIC_ORIGIN")
     app = create_game_app(args.database, public_origin=public_origin, origin_secret=os.getenv("GOGLOBAL_ORIGIN_SECRET"),
-                          origin_host=os.getenv("GOGLOBAL_ORIGIN_HOST"))
+                          origin_host=os.getenv("GOGLOBAL_ORIGIN_HOST") or os.getenv("RENDER_EXTERNAL_HOSTNAME"),
+                          database_url=os.getenv("GOGLOBAL_DATABASE_URL"))
     uvicorn.run(app, host="0.0.0.0" if public_origin else "127.0.0.1", port=args.port)
 
 

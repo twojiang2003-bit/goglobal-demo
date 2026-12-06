@@ -1,6 +1,6 @@
 # GoGlobal · 美国营销模拟
 
-Cloudflare Pages 提供网站，Python 主机运行 30 天模拟并持久保存 SQLite。匿名玩家通过浏览器会话保持进度。排行榜只显示已完成对局的匿名代号、模拟利润、订单和投放花费。
+Cloudflare Pages 提供网站，Python 主机运行 30 天模拟。云版用 PostgreSQL 保存进度，本机用 SQLite。匿名玩家通过浏览器会话保持进度。排行榜只显示已完成对局的匿名代号、模拟利润、订单和投放花费。
 
 ## Cloudflare Pages
 
@@ -8,7 +8,9 @@ Cloudflare Pages 提供网站，Python 主机运行 30 天模拟并持久保存 
 
 ## Python 云主机
 
-将本仓库检出到带持久磁盘的 Linux 云主机，配置有权限读取该私有仓库的部署凭据。配置 `.env`，文件权限设为 `0600`。
+Render 可从 `main` 导入 `render.yaml`。该 Blueprint 部署免费的 Docker Web 服务、自动更新和 30 天后到期的免费 PostgreSQL。生产环境需填写 `GOGLOBAL_PUBLIC_ORIGIN` 和 `GOGLOBAL_ORIGIN_SECRET`。连接串与源站主机名从 Render 获取。免费服务空闲会休眠，首次访问可能需要约一分钟。免费数据库到期后试玩停止，Render 会在宽限期后删除其中的数据。保持 Hobby 工作区、Free 实例且不添加支付方式即可避免超额用量收费。
+
+自管 Linux 部署时，将本仓库检出到带持久磁盘的云主机，配置有权限读取该私有仓库的部署凭据。配置 `.env`，文件权限设为 `0600`。
 
 - `GOGLOBAL_PUBLIC_ORIGIN` 为 Pages 的 HTTPS 网站地址，不带末尾斜杠。
 - `GOGLOBAL_ORIGIN_HOST` 为 Python 源站 HTTPS 地址的主机名。

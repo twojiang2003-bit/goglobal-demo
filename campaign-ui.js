@@ -54,7 +54,7 @@
       persona:state.persona,pitch:state.pitch,wording:state.wording.trim(),price:state.price??1,route:state.route,seed:state.seed,tasks:state.tasks};
   }
   async function api(path,body){
-    const options={signal:AbortSignal.timeout(30000)};
+    const options={signal:AbortSignal.timeout(path==="/status"?95000:30000)};
     if(body!==undefined)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const res=await fetch("/v1/training"+path,options);
     if(!res.ok){
@@ -316,7 +316,7 @@
     game.classList.toggle("playing",Boolean(run&&run.day<30));
     game.classList.toggle("ended",run?.day===30);
     if(fromFile)localGate();
-    else if(!booted)panel.innerHTML=heading("连接赛场","US")+alertBox()+(problem?choice("boot",undefined,"重新连接","ghost"):'<p class="micro">正在连接美国引擎…</p>');
+    else if(!booted)panel.innerHTML=heading("连接赛场","US")+alertBox()+(problem?choice("boot",undefined,"重新连接","ghost"):'<p class="micro">正在连接美国引擎… 首次启动可能需要约一分钟。</p>');
     else if(run?.day===30)end();
     else if(run)gameplay();
     else setup();
