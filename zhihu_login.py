@@ -2,6 +2,7 @@
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 import hmac
 import json
+import logging
 import os
 from secrets import token_urlsafe
 from time import time
@@ -14,6 +15,16 @@ import httpx
 
 PROFILE = "__Host-goglobal_zhihu"
 OAUTH = "__Host-goglobal_zhihu_state"
+logger = logging.getLogger("uvicorn.error")
+
+
+def response_object(payload):
+    if not isinstance(payload, dict):
+        raise ValueError("Expected a Zhihu response object")
+    for key in ("data", "Data", "user"):
+        if isinstance(payload.get(key), dict):
+            return payload[key]
+    return payload
 
 
 def install_zhihu_login(app, origin, secret, guest_token):
@@ -22,7 +33,7 @@ def install_zhihu_login(app, origin, secret, guest_token):
 
     def configured():
         return bool(secret and origin and urlsplit(origin).scheme == "https" and app_id.isdigit() and
-                    os.getenv("ZHIHU_OAUTH_APP_KEY") and os.getenv("ZHIHU_ACCESS_SECRET"))
+                    os.getenv("ZHIHU_OAUTH_APP_KEY"))
 
     def signature(name, payload):
         return hmac.digest(secret.encode(), (name + ":" + payload).encode(), "sha256").hex()
@@ -77,35 +88,42 @@ def install_zhihu_login(app, origin, secret, guest_token):
             return finish("state")
         if not code or len(code) > 2048:
             return finish("cancelled")
+        stage = "exchange"
         try:
-            with httpx.Client(timeout=7) as client:
+            with httpx.Client(timeout=10) as client:
                 token_reply = client.post("https://openapi.zhihu.com/access_token", data={
                     "app_id": app_id, "app_key": os.environ["ZHIHU_OAUTH_APP_KEY"], "grant_type": "authorization_code",
                     "redirect_uri": callback, "code": code})
                 token_reply.raise_for_status()
-                payload = token_reply.json()
-                credentials = payload.get("data") or payload.get("Data") or payload
+                credentials = response_object(token_reply.json())
+                access_token = credentials.get("access_token")
+                duration = min(86400, int(credentials.get("expires_in", 3600)))
+                if not isinstance(access_token, str) or not access_token or duration <= 0:
+                    raise ValueError("Missing or expired OAuth token")
+                stage = "profile"
                 user_reply = client.get("https://openapi.zhihu.com/user", headers={
-                    "Authorization": "Bearer " + os.environ["ZHIHU_ACCESS_SECRET"],
-                    "X-OAuth-Token": credentials["access_token"], "X-Request-Timestamp": str(int(time()))})
+                    "Authorization": "Bearer " + access_token})
                 user_reply.raise_for_status()
-                payload = user_reply.json()
-                user = payload.get("data") or payload.get("Data") or payload.get("user") or {}
-            name = user.get("name") or user.get("Fullname") or user.get("fullname")
+                user = response_object(user_reply.json())
+            name = user.get("fullname") or user.get("Fullname") or user.get("name")
             name = " ".join(name.split())[:40] if isinstance(name, str) else ""
-            if not name:
-                return finish("failed")
-            avatar = user.get("avatar_url") or user.get("AvatarUrl") or ""
-            image = urlsplit(avatar) if isinstance(avatar, str) else urlsplit("")
+            uid, hash_id = user.get("uid"), user.get("hash_id")
+            valid_uid = type(uid) is int and uid > 0 or isinstance(uid, str) and uid.isdecimal() and uid.strip("0")
+            if not name or not (valid_uid or isinstance(hash_id, str) and hash_id.strip()):
+                raise ValueError("Missing verified Zhihu name or account identifier")
+            avatar = user.get("avatar_path") or user.get("avatar_url") or user.get("AvatarUrl") or ""
+            try:
+                image = urlsplit(avatar if isinstance(avatar, str) else "")
+            except ValueError:
+                image = urlsplit("")
             if image.scheme != "https" or not (image.hostname or "").endswith(".zhimg.com"):
                 avatar = ""
-            duration = min(86400, int(credentials.get("expires_in", 3600)))
-            if duration <= 0:
-                return finish("failed")
             response = finish("ok")
             write_claims(response, PROFILE, attempt["guest"], duration, name=name, avatar=avatar[:400])
             return response
-        except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError):
-            return finish("failed")
+        except (httpx.HTTPError, ValueError, TypeError) as error:
+            status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else "none"
+            logger.warning("Zhihu OAuth stage=%s error=%s upstream_status=%s", stage, type(error).__name__, status)
+            return finish(stage)
 
     return profile, configured

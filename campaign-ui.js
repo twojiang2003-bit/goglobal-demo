@@ -344,7 +344,7 @@
     if(account.dataset.markup!==markup){account.innerHTML=markup;account.dataset.markup=markup;}
     button.innerHTML=entering?"正在连接…":`${run||state.runId||state.view>0?"继续游玩":"开始"} <span aria-hidden="true">→</span>`;
     button.disabled=entering;
-    const notes={state:"知乎未返回有效授权校验，仍可匿名游玩。",unavailable:"知乎登录暂时未开放，可匿名游玩。",failed:"未能读取知乎昵称，请重试。",cancelled:"已取消知乎登录。"};
+    const notes={state:"知乎未返回有效授权校验，仍可匿名游玩。",unavailable:"知乎登录暂时未开放，可匿名游玩。",failed:"知乎登录未完成，请重新授权。",exchange:"知乎授权凭证未能换取，请重新授权。",profile:"知乎授权已返回，但未取得有效的账号资料。",cancelled:"已取消知乎登录。"};
     if(!el("intro-status").dataset.manual)el("intro-status").textContent=entering?"赛场首次启动可能需要一点时间。":problem||notes[authResult]||"";
   }
   async function enterGame(){
