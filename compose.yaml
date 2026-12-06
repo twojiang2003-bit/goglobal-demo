@@ -1,0 +1,11 @@
+services:
+  engine:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - state:/var/lib/goglobal
+    ports:
+      - "127.0.0.1:8420:8420"
+volumes:
+  state:

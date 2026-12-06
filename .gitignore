@@ -1,0 +1,6 @@
+.env
+.env.*
+public/
+functions/
+*.sqlite*
+__pycache__/

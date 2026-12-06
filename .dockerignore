@@ -1,0 +1,7 @@
+.git
+public
+functions
+__pycache__
+.env
+.env.*
+*.sqlite*

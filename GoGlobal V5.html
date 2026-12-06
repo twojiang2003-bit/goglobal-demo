@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#faf9fd">
+  <title>GoGlobal · 美国市场营销模拟</title>
+  <link rel="stylesheet" href="./campaign.css">
+  <link rel="stylesheet" href="./campaign-world.css">
+  <script defer src="./campaign-ui.js"></script>
+  <script type="module" src="./campaign-scene.mjs"></script>
+</head>
+<body>
+  <header class="nav">
+    <a class="brand" href="/play/" aria-label="GoGlobal"><span class="mark" aria-hidden="true">↗</span> GoGlobal</a>
+    <div class="nav-actions"><button class="quiet leaderboard-link" type="button" data-action="leaderboard">排行榜</button></div>
+  </header>
+  <main class="world">
+    <div class="game">
+      <section class="arena" aria-label="美国市场沙盘">
+        <div class="arena-cover">
+          <div class="arena-frame">
+            <header class="page-head">
+              <div class="world-day">DAY <b id="day">00</b><small> / 30</small></div>
+              <div class="kicker"><i></i> 美国市场模拟</div>
+              <button id="clock-switch" type="button" data-action="toggle" aria-label="暂停投放" hidden>Ⅱ</button>
+            </header>
+            <div id="world-scene" aria-hidden="true"></div>
+            <div id="run-result" class="run-result" aria-live="polite" hidden></div>
+            <div id="finish-celebration" aria-hidden="true"></div>
+            <div id="counter-options" aria-label="柜台商品" hidden></div>
+            <div id="scene-people" aria-label="街边的目标客群" hidden>
+              <svg id="people-wires" aria-hidden="true"><path/></svg><div id="persona-labels"></div><div id="persona-targets"></div>
+            </div>
+            <div id="scene-pitch" aria-label="商品卖点" hidden></div>
+            <div id="scene-price" aria-label="店铺定价牌" hidden></div>
+            <div id="scene-memo" aria-label="电脑上的投放备忘录" hidden></div>
+            <div id="scene-event-marker" hidden><span id="rival-avatar" aria-hidden="true"></span><span><strong></strong><small></small></span></div>
+            <div id="pulse" class="arena-pulse" aria-hidden="true"></div>
+          </div>
+          <div id="scene-controls"></div>
+        </div>
+        <div class="score-hud">
+          <div class="stats">
+            <div><span>净利润</span><strong id="profit">$0</strong></div>
+            <div><span>成交订单</span><strong id="orders">0 <small>单</small></strong></div>
+            <div><span>投放花费</span><strong id="budget">$0</strong></div>
+          </div>
+        </div>
+        <p hidden id="connection">连接 GoGlobal 美国引擎…</p>
+      </section>
+      <section class="console" id="console" aria-label="营销决策"></section>
+    </div>
+  </main>
+  <dialog id="dialog"><div id="dialog-content"></div></dialog>
+</body>
+</html>
