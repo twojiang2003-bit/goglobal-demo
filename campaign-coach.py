@@ -18,6 +18,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent.parent / "experiments" / "goglobal-engine"))
+sys.path.insert(0, str(ROOT))
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
@@ -32,6 +33,7 @@ from goglobal_v1.schema import Label, Model
 from goglobal_v1.us_world import (
     HORIZON, Listing, Offer, Rival, Strategy, WorldCreate, WorldState, branch, preview, run_until, start, summarize,
 )
+from zhihu_login import install_zhihu_login
 
 
 CATALOG = {
@@ -103,7 +105,15 @@ EVENTS = {
               "options": (("discount", "跟进小额优惠", "优惠为售价的 10%，最多 $3"), ("differentiate", "用卖点守住价格", "三天内每日多投 $4，强调不同之处"), ("hold", "保住单件毛利", "维持原价"))},
     "fatigue": {"title": "商品页素材疲劳", "icon": "◌", "impact": "当前素材的点击吸引力会暂时下调。",
                 "options": (("refresh", "换展示重点", "更换文案开头与商品页预览"), ("hold", "继续沿用", "等素材疲劳期过去"))},
+    "rival_ads": {"icon": "↗", "camera": "rival", "lesson": "对手加大曝光时，比一比跟投、差异化和观望。",
+                  "options": (("boost", "跟投三天", "每日多投 20%，也会消耗后续预算"),
+                              ("differentiate", "换一个卖点", "保持预算，突出当前客群需要的场景"),
+                              ("hold", "先观望", "保持卖点和预算"))},
+    "incrementality": {"icon": "◉", "camera": "attention", "lesson": "用少投与照常投放的差异判断广告增量。",
+                        "options": (("trim", "半预算试三天", "每日预算减半，比较净利润和订单"),
+                                    ("hold", "按计划投放", "保持预算，延续当前曝光"))},
 }
+EventAction = Literal["hold", "boost", "clarify", "discount", "refresh", "differentiate", "trim"]
 GamePrice = Annotated[Decimal, Field(ge=1, le=5000, decimal_places=2)]
 InputCost = Annotated[Decimal, Field(ge=0, le=5000, decimal_places=2)]
 Seed = Annotated[int, Field(ge=0, le=2**32-1)]
@@ -144,7 +154,7 @@ class Plan(Model):
 
 class Move(Model):
     expected_day: Annotated[int, Field(ge=0, lt=HORIZON)]
-    action: Literal["hold", "boost", "clarify", "discount", "refresh", "differentiate"] | None = None
+    action: EventAction | None = None
 
 
 class QuoteText(Model):
@@ -183,7 +193,7 @@ class PersonaNarrative(Model):
 
 
 class EventOption(Model):
-    id: Literal["hold", "boost", "clarify", "discount", "refresh", "differentiate"]
+    id: EventAction
     title: Label
     detail: Label
 
@@ -302,8 +312,31 @@ def to_world(plan, profiles=None):
 
 
 def events(seed):
+    # Keep the schedule of saved games made before contextual events.
     rng = Random(seed ^ 5278461)
-    return {rng.randint(*window): event for window, event in zip(((5, 9), (13, 17), (22, 26)), rng.sample(list(EVENTS), 3))}
+    legacy = ("attention", "questions", "rival", "fatigue")
+    return {rng.randint(*window): event for window, event in zip(((5, 9), (13, 17), (22, 26)), rng.sample(legacy, 3))}
+
+
+def contextual_events(plan):
+    rng = Random(scenario_seed(plan, "marketing-events-v2"))
+    schedule = {}
+    for first, last in ((5, 9), (13, 17), (22, 26)):
+        day = rng.randint(first, last)
+        budget, task = planned_day(plan, day)
+        weights = {
+            "attention": 2, "questions": 4 if task != "proof" else 2,
+            "rival": 2 if plan.price >= reference(plan) or task == "offer" else 1,
+            "fatigue": 4 if day > 12 and budget else 1,
+            "rival_ads": 5 if task == "reach" else 3,
+            "incrementality": (5 if task in {"test", "return"} else 3) if budget > 0 else 0,
+        }
+        if plan.persona == ("head", "core", "tail")[plan.pitch] and not plan.wording:
+            weights["questions"] -= 1
+        for used in schedule.values():
+            weights.pop(used)
+        schedule[day] = rng.choices(tuple(weights), tuple(weights.values()))[0]
+    return schedule
 
 
 def active_strategy(world, plan, decisions, schedule, day):
@@ -337,6 +370,15 @@ def active_strategy(world, plan, decisions, schedule, day):
         if event == "fatigue":
             effect = .12 if action == "refresh" else -.28
             updates["listing"] = listing.model_copy(update={"preview_appeal_utility": effect})
+        if event == "rival_ads":
+            if action == "boost":
+                updates["daily_budget_usd"] = (daily * Decimal("1.20")).quantize(Decimal("0.01"))
+            updates["listing"] = listing.model_copy(update={
+                "preview_appeal_utility": listing.preview_appeal_utility - .24,
+                "message_fit_utility": listing.message_fit_utility + (.20 if action == "differentiate" else 0),
+            })
+        if event == "incrementality" and action == "trim":
+            updates["daily_budget_usd"] = (daily / 2).quantize(Decimal(".01"))
     return strategy.model_copy(update=updates)
 
 
@@ -364,6 +406,11 @@ class TrainingRun(Model):
     world: WorldState
     decisions: dict[int, str] = Field(default_factory=dict)
     profiles: dict[str, dict[str, str]] = Field(default_factory=dict)
+    event_schedule: dict[int, str] | None = None
+
+    @property
+    def schedule(self):
+        return self.event_schedule if self.event_schedule is not None else events(self.plan.seed)
 
 
 def totals(world):
@@ -372,9 +419,9 @@ def totals(world):
             "contract": report["result_contract"], "market": report["country"]}
 
 
-def repeat(plan, decisions, through=HORIZON, *, profiles=None):
+def repeat(plan, decisions, through=HORIZON, *, profiles=None, schedule=None):
     world = start(to_world(plan, profiles))
-    schedule = events(plan.seed)
+    schedule = contextual_events(plan) if schedule is None else schedule
     while world.current_day < through:
         world = advance_world(world, plan, decisions, schedule)
     return world
@@ -388,9 +435,10 @@ def quote_candidates(plan_json, profile_json="{}"):
     choices = sorted({int(max(1, min(5000, round(anchor * multiplier)))) for multiplier in
                       (Decimal(".84"), Decimal("1"), Decimal("1.17"))})
     records = []
+    schedule = contextual_events(plan.model_copy(update={"price": anchor}))
     for price in choices:
         trial = plan.model_copy(update={"price": Decimal(price)})
-        report = totals(repeat(trial, {}, profiles=profiles))
+        report = totals(repeat(trial, {}, profiles=profiles, schedule=schedule))
         records.append({"price": price, "profit": float(report["ledger"]["pretax_contribution"]),
                         "orders": report["funnel"]["own_units"]})
     return records
@@ -419,12 +467,16 @@ def briefing(plan, use_ai, profile_json="{}"):
 def event_card(campaign, day, event):
     plan = campaign.plan
     rival = competitor(plan)
+    shopper = apply_profiles(segment_cards(plan), campaign.profiles)[("head", "core", "tail").index(plan.persona)]
     start_price = campaign.world.config.rivals[0].price_usd
     details = {
         "rival": (f"{rival['name']} 降价了", f"竞品从 ${start_price} 降到 ${(start_price * Decimal('.82')).quantize(Decimal('.01'))}，持续三天。", rival),
         "attention": ("同类商品被集中搜索", "今天可以加钱抢曝光，后面的预算会少一点。", rival),
-        "questions": ("潜在买家在问规格", "评论区都在问怎么用。要马上补一张说明吗？", {"owner": "潜在买家", "avatar": segment_cards(plan)[0]["avatar"]}),
+        "questions": ("买家没看懂商品", f"{shopper['name']}想知道它适不适合「{shopper['context']}」。要补充使用说明吗？",
+                      {"owner": shopper["name"], "avatar": shopper["avatar"]}),
         "fatigue": ("同一条素材看腻了", "重复曝光后，原来的素材吸引力变弱。", rival),
+        "rival_ads": (f"{rival['name']} 加大投放", "接下来三天，同类商品更难吸引点击。跟投、突出差异，还是先观望？", rival),
+        "incrementality": ("广告多带来多少订单？", "店铺也有自然访问。用三天的半预算试投，看看省下的广告费值不值。", rival),
     }
     title, impact, actor = details[event]
     return {"day": day, "type": event, **EVENTS[event], "title": title, "impact": impact, "source": "engine",
@@ -434,7 +486,7 @@ def event_card(campaign, day, event):
 def event_trials(campaign, pending):
     day, plan = pending["day"], campaign.plan
     before = totals(campaign.world)
-    schedule = events(plan.seed)
+    schedule = campaign.schedule
     candidates = []
     for action, title, detail in pending["options"]:
         world = campaign.world.model_copy(deep=True)
@@ -501,10 +553,11 @@ def task_brief(plan_json, use_ai, profile_json="{}"):
              (("proof",small+90),("reach",high-60),("offer",300)),
              (("reach",350),("proof",330),("return",430))]
     candidates=[]
+    schedule = contextual_events(plan)
     for patch in packs:
         tasks = {phase: Task(action=action,budget=budget) for phase,(action,budget) in zip(PHASES,patch,strict=True)}
         trial = plan.model_copy(update={"tasks":tasks})
-        result = totals(repeat(trial, {}, profiles=profiles))
+        result = totals(repeat(trial, {}, profiles=profiles, schedule=schedule))
         candidates.append({"tasks":tasks,"net":float(result["ledger"]["pretax_contribution"]),
                            "orders":result["funnel"]["own_units"]})
     chosen = max(range(len(candidates)),key=lambda i:candidates[i]["net"])
@@ -530,10 +583,17 @@ def response(key, campaign):
                  "impressions": row.media_impressions, "orders": sum(group.own_units for group in row.metrics.values())}
                 for row in world.history]
     upcoming = world.current_day + 1
-    name = events(plan.seed).get(upcoming)
+    name = campaign.schedule.get(upcoming)
     pending = event_card(campaign, upcoming, name) if name else None
+    choices = []
+    if world.current_day == HORIZON:
+        for day, action in sorted(campaign.decisions.items()):
+            card = event_card(campaign, day, campaign.schedule[day])
+            label = next(title for option, title, _ in card["options"] if option == action)
+            choices.append({"day": day, "event": card["title"], "choice": label})
     return {"id": key, "day": world.current_day, **report, "timeline": timeline, "decisions": campaign.decisions,
-            "pending": pending, "next_task": planned_day(plan, min(HORIZON, upcoming))[1]}
+            "pending": pending, "next_task": planned_day(plan, min(HORIZON, upcoming))[1],
+            "decision_log": choices, "selected_pitch": world.config.strategy.listing.headline}
 
 
 def compare(campaign):
@@ -558,7 +618,7 @@ def compare(campaign):
         if all(getattr(plan, field) == value for field, value in patch.items()):
             continue
         new = plan.model_copy(update=patch)
-        result = totals(repeat(new, campaign.decisions, profiles=campaign.profiles))
+        result = totals(repeat(new, campaign.decisions, profiles=campaign.profiles, schedule=campaign.schedule))
         profit = float(result["ledger"]["pretax_contribution"])
         trials.append({"name": name, "net": profit, "delta": profit - net, "note": action,
                        "plan": new.model_dump(mode="json"), "orders": result["funnel"]["own_units"]})
@@ -613,6 +673,14 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
     def guest_signature(token):
         return hmac.digest(origin_secret.encode(), ("guest-v1:" + token).encode(), "sha256").hex()
 
+    def guest_token(request):
+        token, _, signature = request.cookies.get(guest_cookie, "").partition(".")
+        return token if public_origin and len(token) == 32 and hmac.compare_digest(
+            signature.encode(), guest_signature(token).encode()) else None
+
+    oauth_origin = direct_origin or public_origin
+    zhihu_profile, login_configured = install_zhihu_login(app, oauth_origin, origin_secret, guest_token)
+
     @app.middleware("http")
     async def protect_requests(request: Request, call_next):
         origin = request.headers.get("origin")
@@ -633,8 +701,8 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         if len(public_requests) >= 600:
             return JSONResponse({"detail": "retry shortly"}, status_code=429, headers={"Retry-After": "5"})
         public_requests.append(moment)
-        token, _, signature = request.cookies.get(guest_cookie, "").partition(".")
-        is_guest = len(token) == 32 and hmac.compare_digest(signature.encode(), guest_signature(token).encode())
+        token = guest_token(request)
+        is_guest = token is not None
         if not is_guest and request.url.path.startswith("/v1/training/runs"):
             return JSONResponse({"detail": "open the game to start a guest session"}, status_code=401)
         if not is_guest:
@@ -666,7 +734,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         allowed = {"campaign.css", "campaign-ui.js", "campaign-figure.js", "campaign-stage.jpg",
                    "vendor/colorfigures/core.js", "vendor/colorfigures/LICENSE"}
         media = {f"media/{key}.webp" for key in CATALOG} | {f"media/person-{i}.webp" for i in range(8)}
-        allowed |= {"campaign-scene.mjs", "campaign-product.mjs", "campaign-world.css", "vendor/anatomy/iso-kit.mjs", "vendor/anatomy/LICENSE",
+        allowed |= {"campaign-scene.mjs", "campaign-product.mjs", "campaign-world.css", "goglobal-mark.png", "vendor/anatomy/iso-kit.mjs", "vendor/anatomy/LICENSE",
                     "vendor/three/three.module.min.js", "vendor/three/LICENSE", "models/water-bottle.mesh"} | media
         if asset not in allowed:
             raise HTTPException(404)
@@ -723,19 +791,25 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                 "measured_category_share": False}
 
     @app.get("/v1/training/status")
-    def status():
+    def status(request: Request):
         return {"market": "US", "engine": "GoGlobal US World", "simulation": "statistical",
                 "deepseek_configured": bool(os.getenv("DEEPSEEK_API_KEY")), "budget_limit": 1200,
                 "zhihu_configured": bool(os.getenv("ZHIHU_ACCESS_SECRET")),
-                "jev_configured": bool(os.getenv("OPENROUTER_API_KEY")), "studio_scenes": 2}
+                "jev_configured": bool(os.getenv("OPENROUTER_API_KEY")), "studio_scenes": 3,
+                "zhihu_login_origin": oauth_origin if login_configured() else None,
+                "zhihu_profile": zhihu_profile(request)}
 
-    @app.get("/v1/training/leaderboard")
-    def leaderboard():
+    @lru_cache(maxsize=2)
+    def ranking_snapshot(_time_slot):
         with store.db() as conn:
             rows = conn.execute("""SELECT player, net_cents, orders, spend_cents FROM us_training_scores
                 ORDER BY net_cents DESC, orders DESC, player LIMIT 20""").fetchall()
         return {"entries": [{"player": player, "net_profit": net / 100, "orders": orders, "ad_spend": spend / 100}
                             for player, net, orders, spend in rows]}
+
+    @app.get("/v1/training/leaderboard")
+    def leaderboard():
+        return ranking_snapshot(int(monotonic() / 20))
 
     @app.post("/v1/training/model-brief")
     def figure_brief(plan: Plan, ai: bool=False):
@@ -750,9 +824,17 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         return briefing(plan, ai, profile_json(plan))
 
     @app.post("/v1/training/runs", status_code=201)
-    def begin(plan: Plan, request: Request):
+    def begin(plan: Plan, request: Request, replay_from: str | None = None):
         profiles = json.loads(profile_json(plan))
-        campaign = TrainingRun(plan=plan, world=start(to_world(plan, profiles)), profiles=profiles)
+        if replay_from:
+            previous = ended(replay_from, request)
+            if previous.plan.seed != plan.seed or previous.plan.product != plan.product:
+                raise HTTPException(422, "复投需要使用同一商品和情境")
+            schedule = previous.schedule
+            profiles = previous.profiles
+        else:
+            schedule = contextual_events(plan)
+        campaign = TrainingRun(plan=plan, world=start(to_world(plan, profiles)), profiles=profiles, event_schedule=schedule)
         key = uuid4().hex
         with store.db(write=True) as conn:
             store.create_owned(conn, table, key, campaign.model_dump_json(), request.state.principal)
@@ -769,7 +851,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
     @app.post("/v1/training/runs/{key}/events/{day}")
     def event_advice(key: str, day: int, request: Request, ai: bool = False):
         campaign = TrainingRun.model_validate_json(original(key, request))
-        kind = events(campaign.plan.seed).get(day)
+        kind = campaign.schedule.get(day)
         if campaign.world.current_day + 1 != day or not kind:
             raise HTTPException(409, "事件已处理或尚未出现")
         pending = event_card(campaign, day, kind)
@@ -789,7 +871,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         campaign = TrainingRun.model_validate_json(raw)
         if campaign.world.current_day != body.expected_day:
             raise HTTPException(409, "当前日期已经变化")
-        schedule, day = events(campaign.plan.seed), body.expected_day + 1
+        schedule, day = campaign.schedule, body.expected_day + 1
         event = schedule.get(day)
         if (event and body.action not in {choice[0] for choice in EVENTS[event]["options"]}) or (not event and body.action):
             raise HTTPException(422, "请使用当前事件对应的决定")
@@ -803,11 +885,14 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                 raise HTTPException(409, "当前日期已经变化")
             if campaign.world.current_day == HORIZON:
                 result = totals(campaign.world)
-                player = "玩家 " + blake2s(key.encode(), digest_size=4).hexdigest()[:6].upper()
+                profile = zhihu_profile(request)
+                player = profile["name"] if profile else "玩家 " + blake2s(key.encode(), digest_size=4).hexdigest()[:6].upper()
                 ledger = result["ledger"]
                 conn.execute("INSERT INTO us_training_scores VALUES (?, ?, ?, ?, ?)",
                              (key, player, round(ledger["pretax_contribution"] * 100), result["funnel"]["own_units"],
                               round(ledger["promotion_usd"] * 100)))
+        if campaign.world.current_day == HORIZON:
+            ranking_snapshot.cache_clear()
         return response(key, campaign)
 
     def ended(key, request):
@@ -835,9 +920,10 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         compact = compare(campaign)["best"]
         rounds = []
         for day, action in sorted(campaign.decisions.items()):
-            prior = repeat(campaign.plan, campaign.decisions, through=day - 1, profiles=campaign.profiles)
-            history = TrainingRun(plan=campaign.plan, world=prior, decisions=campaign.decisions, profiles=campaign.profiles)
-            pending = event_card(history, day, events(campaign.plan.seed)[day])
+            prior = repeat(campaign.plan, campaign.decisions, through=day - 1, profiles=campaign.profiles, schedule=campaign.schedule)
+            history = TrainingRun(plan=campaign.plan, world=prior, decisions=campaign.decisions,
+                                  profiles=campaign.profiles, event_schedule=campaign.schedule)
+            pending = event_card(history, day, campaign.schedule[day])
             trials = event_trials(history, pending)
             played = next(row for row in trials if row["id"] == action)
             best = max(trials, key=lambda row: (row["net_usd"], row["id"] == action))
@@ -877,7 +963,7 @@ def main():
     app = create_game_app(args.database, public_origin=public_origin, origin_secret=os.getenv("GOGLOBAL_ORIGIN_SECRET"),
                           origin_host=os.getenv("GOGLOBAL_ORIGIN_HOST") or os.getenv("RENDER_EXTERNAL_HOSTNAME"),
                           database_url=os.getenv("GOGLOBAL_DATABASE_URL"), direct_origin=direct_origin)
-    uvicorn.run(app, host="0.0.0.0" if public_origin else "127.0.0.1", port=args.port)
+    uvicorn.run(app, host="0.0.0.0" if public_origin else "127.0.0.1", port=args.port, access_log=False)
 
 
 if __name__ == "__main__":

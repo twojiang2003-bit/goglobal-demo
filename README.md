@@ -1,6 +1,6 @@
 # GoGlobal · 美国营销模拟
 
-Cloudflare Pages 提供网站，Python 主机运行 30 天模拟。云版用 PostgreSQL 保存进度，本机用 SQLite。匿名玩家通过浏览器会话保持进度。排行榜只显示已完成对局的匿名代号、模拟利润、订单和投放花费。
+Cloudflare Pages 提供网站，Python 主机运行 30 天模拟。云版用 PostgreSQL 保存进度，本机用 SQLite。玩家通过浏览器会话保持进度。排行榜显示完赛时的知乎昵称或匿名代号，以及模拟利润、订单和投放花费。
 
 ## Cloudflare Pages
 
@@ -20,3 +20,10 @@ Render 可从 `main` 导入 `render.yaml`。该 Blueprint 部署免费的 Docker
 运行 `docker compose up -d --build`，为 Cloudflare Tunnel 添加源站主机名，指向该云主机的 `http://127.0.0.1:8420`。SQLite 写入 Compose 持久卷 `state`。本机验证可访问 `/healthz`。正式网站发布后，验证两台无登录浏览器能独立开局、推进、保存和刷新，并可在榜单看到匿名成绩。
 
 只改网页时，Pages 自动更新即可。要让 Python 也跟随 `main`，可在云主机用系统定时任务执行 `git pull --ff-only && docker compose up -d --build`。先运行 `git fetch` 比较当前 SHA 与 `origin/main`，仅在 SHA 变化时更新。把 Git 读取凭据和 `.env` 留在主机。
+
+## 营销事件与知乎接入
+
+- 引擎按商品、定价、客群和投放阶段选择每局的三次事件，并将日程写进存档。复投沿用原日程。DeepSeek 可按实际局面改写事件表述，三天的订单、广告费和利润比较由引擎计算。
+- 竞品投放事件取材于 [Steenkamp 等人的竞争反应研究](https://doi.org/10.1287/mksc.1040.0069)。它把跟投、差异化和观望作为三个可试策略。半预算事件取材于 [Blake 等人的付费搜索随机实验](https://faculty.haas.berkeley.edu/stadelis/tadelis.pdf)，比较预算的增量效果。事件参数是教学设定。
+- 知乎 OAuth 公网回调为 `https://goglobal-engine.onrender.com/auth/callback`。在知乎应用后台登记这一地址，在 Render 的 Secret 环境变量配置 `ZHIHU_OAUTH_APP_KEY` 和 `ZHIHU_ACCESS_SECRET`。`ZHIHU_OAUTH_APP_ID` 默认为 `1573`。首次真实登录由用户在知乎亲自授权，回调需要有效 `state`。授权后本游戏只保存签名展示资料，排行榜在结算时采用当前昵称。访客照常匿名游玩。
+- 赛后可编辑和复制复盘草稿，到知乎自行提问或分享。草稿包含局中选择、同场比较与可验证的问题。

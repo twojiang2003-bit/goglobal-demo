@@ -100,12 +100,12 @@ const exchange=[509,210];
 const board={x:338,y:272,w:137,h:106,slope:.15};
 const laptop={x:319,y:119,w:223,h:144,slope:.065};
 const frames={
-  shop:[12,-61,692,520],counter:[151,24,408,248],audience:[28,119,399,273],
+  opening:[-415,-103,1120,630],shop:[12,-61,692,520],counter:[151,24,408,248],audience:[28,119,399,273],
   price:[215,148,245,226],plan:[174,11,291,248],
   rival:[542,-59,637,477],attention:[51,-23,602,452],fatigue:[174,11,291,248]
 };
 const interior=new Set(["counter","plan","fatigue"]);
-let view=frames.shop.slice(), camera="shop", target=frames.shop, queuedFrame=0, previousOrders, inventory="", handItem="", previousFaces="";
+let view=frames.opening.slice(), camera="opening", target=frames.opening, queuedFrame=0, previousOrders, inventory="", handItem="", previousFaces="";
 let svg, latest={orders:0,camera:"shop"};
 
 function littleItem(key,scale=.81){
@@ -200,6 +200,15 @@ function selectedIndex(hud=latest){return Math.max(0,figures.indexOf(hud.segment
 function shotFrame(shot,hud){
   const body=bodies[selectedIndex(hud)];
   const narrow=frame.clientWidth<680;
+  if(shot==="opening"){
+    const aspect=frame.clientWidth/Math.max(1,frame.clientHeight);
+    if(aspect<1.15){
+      const width=720, height=width/Math.max(.35,aspect);
+      return [0,160-height*.68,width,height];
+    }
+    const width=Math.max(1020,530*aspect), height=width/aspect;
+    return [355-width*.71,160-height*.52,width,height];
+  }
   if(shot==="pitch")return narrow?[body.x-50,body.y-79,190,237]:[body.x-86,body.y-135,305,245];
   if(shot==="buyer-event")return [body.x-128,body.y-125,326,280];
   if(shot==="audience"&&narrow)return [19,121,385,335];
@@ -348,6 +357,7 @@ function update(hud){
   }
   placeProps();
 }
+view=target=shotFrame("opening",latest);
 show();
 window.addEventListener("campaign:hud",event=>update(event.detail));
-update(globalThis.campaignHud??{orders:0});
+update(globalThis.campaignHud??{orders:0,camera:"opening"});

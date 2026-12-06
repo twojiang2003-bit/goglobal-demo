@@ -5,7 +5,7 @@ COPY requirements.txt /build/requirements.txt
 RUN pip install --no-cache-dir -r /build/requirements.txt \
     && groupadd -g 10001 goglobal && useradd -u 10001 -g goglobal -M goglobal \
     && install -d -m 0700 -o goglobal -g goglobal /var/lib/goglobal
-COPY ["release.py", "runtime.zip", "GoGlobal V5.html", "campaign.css", "campaign-world.css", "campaign-ui.js", "campaign-scene.mjs", "campaign-coach.py", "/build/"]
+COPY ["release.py", "runtime.zip", "GoGlobal V5.html", "campaign.css", "campaign-world.css", "campaign-ui.js", "campaign-scene.mjs", "goglobal-mark.png", "campaign-coach.py", "zhihu_login.py", "/build/"]
 RUN python /build/release.py engine /app && rm -rf /build
 USER goglobal
 EXPOSE 8420

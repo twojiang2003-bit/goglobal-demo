@@ -23,11 +23,19 @@
     }catch{return fresh();}
   }
   let state=load(), run=null, personas=[], quote=null, outcome=null, busy=false, booted=false;
+  let opening=true, entering=false, booting=null;
   let clock=0, playing=false, problem="", quoteVersion=0, coachResult=null, coachLoading=false;
   let evidenceResult=null, evidenceLoading=false;
   let planDrag=null, suppressTagClick=false, selectedTask="", hoverPersona="", shuffling=false;
   let status=null, taskData=null, tagBusy=false, figureBrief=null, tasksRevision=0, eventInfo=null, eventLoading=null;
-  let leaderboard=null, leaderboardLoading=false;
+  const rankKey="goglobal.rank.cache.v1";
+  let ranking=null, rankRequest=null, rankSlow=false;
+  try{
+    const cached=JSON.parse(localStorage.getItem(rankKey));
+    if(Array.isArray(cached?.entries)&&Date.now()-cached.at<86400000)ranking=cached;
+  }catch{}
+  const authResult=new URLSearchParams(location.search).get("zhihu");
+  if(authResult)history.replaceState(null,"",location.pathname);
   const taskDefaults={
     test:{id:"test",label:"小预算试投",icon:"◉"},
     reach:{id:"reach",label:"投放流量",icon:"↗"},
@@ -54,7 +62,8 @@
       persona:state.persona,pitch:state.pitch,wording:state.wording.trim(),price:state.price??1,route:state.route,seed:state.seed,tasks:state.tasks};
   }
   async function api(path,body){
-    const options={signal:AbortSignal.timeout(path==="/status"?95000:30000)};
+    const timeout=["/status","/products"].includes(path)?95000:path==="/leaderboard"?70000:30000;
+    const options={signal:AbortSignal.timeout(timeout)};
     if(body!==undefined)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const res=await fetch("/v1/training"+path,options);
     if(!res.ok){
@@ -168,7 +177,8 @@
   const shots=["counter","audience","pitch","price","plan"];
   const eventShots={rival:"rival",questions:"buyer-event",attention:"attention",fatigue:"fatigue"};
   function currentShot(){
-    if(run)return eventShots[run.pending?.type]??"shop";
+    if(opening)return "opening";
+    if(run)return run.pending?.camera??eventShots[run.pending?.type]??"shop";
     return !booted||fromFile?"shop":shots[state.view]??"shop";
   }
   function updateShelf(){
@@ -190,12 +200,12 @@
   function syncScene(){
     const dock=el("scene-controls"), shot=currentShot();
     game.dataset.scene=shot;
-    game.classList.toggle("preparing",!run&&booted&&!fromFile);
-    game.classList.toggle("has-event",Boolean(run?.pending));
+    game.classList.toggle("preparing",!opening&&!run&&booted&&!fromFile);
+    game.classList.toggle("has-event",!opening&&Boolean(run?.pending));
     const parent=run?game:dock;
     if(panel.parentNode!==parent)parent.append(panel);
     updateShelf();
-    if(run){
+    if(run&&!opening){
       for(const id of ["scene-people","scene-pitch","scene-memo"])el(id).hidden=true;
       const sign=el("scene-price");
       sign.hidden=shot!=="shop";
@@ -212,7 +222,7 @@
     marker.hidden=!pending||!["rival","buyer-event","attention","fatigue"].includes(shot);
     if(!marker.hidden){
       const name=shot==="rival"?pending.actor.brand??pending.actor.name:shot==="buyer-event"?current?.name??pending.actor.name:
-        shot==="attention"?"搜索热度 ↑":"素材吸引力 ↓";
+        shot==="attention"?(pending.type==="incrementality"?"投放增量试验":"搜索热度 ↑"):"素材吸引力 ↓";
       marker.querySelector("strong").textContent=name;
       marker.querySelector("small").textContent=shot==="rival"?pending.actor.name:"";
       el("rival-avatar").hidden=shot!=="rival";
@@ -222,31 +232,27 @@
     globalThis.campaignHud=hud;
     window.dispatchEvent(new CustomEvent("campaign:hud",{detail:hud}));
   }
-  const actionLabel={boost:"↗",hold:"−",clarify:"◇",discount:"%",differentiate:"✦",refresh:"↻"};
+  const actionLabel={boost:"↗",hold:"−",clarify:"◇",discount:"%",differentiate:"✦",refresh:"↻",trim:"½"};
   function gameplay(){
     if(!run.pending){panel.innerHTML="";return;}
     const pending=eventInfo?.day===run.pending.day?eventInfo:run.pending;
-    if(eventLoading&&!busy){
-      panel.innerHTML=`<div class="event panel-body"><p class="event-wait" role="status">正在试算策略…</p></div>`;
-      return;
-    }
     panel.innerHTML=`<div class="event panel-body">
       ${prompt(safe(pending.title),safe(pending.impact))}
       <div class="choices">${pending.options.map(([id,title,detail])=>choice("event",id,`<i>${actionLabel[id]}</i><span><b>${safe(title)}</b><small>${safe(detail)}</small></span>`,"choose",undefined,disabled())).join("")}</div>${alertBox()}</div>`;
   }
   async function getEvent(){
     const event=run?.pending, id=run?.id;
-    if(!event||eventInfo?.day===event.day||eventLoading)return;
+    if(!event||!status?.deepseek_configured||eventInfo?.day===event.day||eventLoading)return;
     const requested={id,day:event.day};
-    eventLoading=requested;render();
+    eventLoading=requested;
     try{
       const result=await api(`/runs/${id}/events/${event.day}?ai=${Boolean(status?.deepseek_configured)}`,{});
-      if(run?.id===id&&run.pending?.day===event.day)eventInfo=result;
+      if(run?.id===id&&run.pending?.day===event.day&&!busy)eventInfo=result;
     }catch{}
     finally{
       if(eventLoading===requested){
         eventLoading=null;
-        if(run?.id===id&&run.pending?.day===event.day)render();
+        if(run?.id===id&&run.pending?.day===event.day&&eventInfo&&!busy)render();
       }
     }
   }
@@ -258,7 +264,7 @@
       ${rows?`<details class="review-ranking"><summary>同场策略对照</summary><ol class="rank">${rows}</ol></details>`:""}
       ${alertBox()}<div class="footer">${choice("review",undefined,"查看漏斗","ghost")}
       ${best?choice("replay",undefined,"带着一项改动复投 →","primary"):problem?choice("results",undefined,"重试排行","ghost"):""}</div>
-      <div class="footer">${choice("new",undefined,"换商品开新局","ghost")}</div></div>`;
+      <div class="footer">${choice("share",undefined,"带着复盘去知乎","ghost")}${choice("new",undefined,"换商品开新局","ghost")}</div></div>`;
   }
   function coachMarkup(){
     if(!coachResult)return coachLoading?'<p class="micro">正在回看你的策略选择…</p>':choice("coach",undefined,"重试生成复盘","ghost");
@@ -313,22 +319,51 @@
     setTimeout(()=>burst.forEach(piece=>piece.remove()),1860);
   }
   function render({focus=false}={}){
-    game.classList.toggle("playing",Boolean(run&&run.day<30));
-    game.classList.toggle("ended",run?.day===30);
-    if(fromFile)localGate();
+    game.classList.toggle("opening",opening);
+    game.classList.toggle("playing",!opening&&Boolean(run&&run.day<30));
+    game.classList.toggle("ended",!opening&&run?.day===30);
+    el("game-intro").inert=!opening;
+    if(opening)paintIntro();
+    else if(fromFile)localGate();
     else if(!booted)panel.innerHTML=heading("连接赛场","US")+alertBox()+(problem?choice("boot",undefined,"重新连接","ghost"):'<p class="micro">正在连接美国引擎… 首次启动可能需要约一分钟。</p>');
     else if(run?.day===30)end();
     else if(run)gameplay();
     else setup();
-    panel.hidden=Boolean(run&&!run.pending&&run.day<30);
+    panel.hidden=opening||Boolean(run&&!run.pending&&run.day<30);
     syncScene();
     if(focus)panel.querySelector("h2,h3")?.focus({preventScroll:true});
     panel.classList.toggle("has-task",Boolean(selectedTask));
     score();save();
   }
+  function paintIntro(){
+    const button=el("intro-start"), profile=status?.zhihu_profile, account=el("intro-account");
+    const name=profile?.name;
+    const login=status?.zhihu_login_origin===location.origin;
+    const markup=name?`${profile.avatar?`<img src="${safe(profile.avatar)}" alt="" referrerpolicy="no-referrer">`:`<span class="avatar-fallback" aria-hidden="true">${safe(Array.from(name)[0])}</span>`}<strong>${safe(name)}</strong>`:
+      `<span>匿名玩家</span>${login?'<a href="/auth/zhihu">登录知乎</a>':'<button type="button" class="quiet" data-action="zhihu-login">登录知乎</button>'}`;
+    if(account.dataset.markup!==markup){account.innerHTML=markup;account.dataset.markup=markup;}
+    button.innerHTML=entering?"正在连接…":`${run||state.runId||state.view>0?"继续游玩":"开始"} <span aria-hidden="true">→</span>`;
+    button.disabled=entering;
+    const notes={state:"知乎未返回有效授权校验，仍可匿名游玩。",unavailable:"知乎登录暂时未开放，可匿名游玩。",failed:"未能读取知乎昵称，请重试。",cancelled:"已取消知乎登录。"};
+    if(!el("intro-status").dataset.manual)el("intro-status").textContent=entering?"赛场首次启动可能需要一点时间。":problem||notes[authResult]||"";
+  }
+  async function enterGame(){
+    if(entering)return;
+    entering=true;el("intro-status").dataset.manual="";paintIntro();
+    if(!booted&&!fromFile)await boot();
+    entering=false;
+    if(!booted&&!fromFile){paintIntro();return;}
+    opening=false;render({focus:true});
+    if(run?.day===30)void results();
+    else if(run?.pending)void getEvent();
+    else if(!run&&state.view===3&&state.product)void getQuote();
+    else if(!run&&state.view===4&&state.product)void getTasks(!Object.keys(state.tasks).length);
+    else if(!run&&state.view===2&&state.product)void modelBrief();
+    if(!run)el("counter-options").querySelector("button")?.focus({preventScroll:true});
+  }
   function reportError(text){problem=text;render();}
-  async function loadSegments(){
-    const result=await api("/segments?ai="+Boolean(status?.deepseek_configured),plan());personas=result.personas;
+  async function loadSegments(useAI=true){
+    const result=await api("/segments?ai="+Boolean(useAI&&status?.deepseek_configured),plan());personas=result.personas;
     el("buyer-distribution")?.remove();
     el("scene-people").dataset.source=result.source??"engine";
   }
@@ -422,14 +457,20 @@
     if(busy||!state.price||state.price<1||state.price>5000||!planAllowed())return;
     busy=true;problem="";render();
     try{
-      run=await api("/runs",plan());state.runId=run.id;playing=true;save();render({focus:true});
+      const previous=state.replay?.runId;
+      run=await api(previous?"/runs?replay_from="+encodeURIComponent(previous):"/runs",plan());
+      state.runId=run.id;playing=true;save();render({focus:true});
     } catch{problem="开赛失败，请检查商品信息和售价后重试。";}
     finally{busy=false;render();schedule();}
   }
   function schedule(){
     clearTimeout(clock);
-    const automatic=Boolean(state.replay&&run?.pending&&state.replay.decisions[run.pending.day]);
-    if(playing&&run&&run.day<30&&(!run.pending||automatic))clock=setTimeout(()=>advance(automatic?state.replay.decisions[run.pending.day]:undefined),700/state.speed);
+    const automatic=replayAction();
+    if(playing&&run&&run.day<30&&(!run.pending||automatic))clock=setTimeout(()=>advance(automatic),700/state.speed);
+  }
+  function replayAction(){
+    const event=run?.pending, remembered=state.replay?.decisions[event?.day];
+    return event?.options.some(([id])=>id===remembered)?remembered:undefined;
   }
   function animate(){
     const pulse=el("pulse");pulse.classList.remove("on");
@@ -451,8 +492,8 @@
       busy=false;
     }
     if(run.day===30){
-      playing=false;render({focus:true});void results();
-    } else if(run.pending&&!state.replay){
+      playing=false;render({focus:true});void results();void fetchRanking(true);
+    } else if(run.pending&&!replayAction()){
       playing=false;render({focus:true});
       if(status?.studio_scenes>=2)void getEvent();
     }else if(playing&&oldDay<run.day&&!action&&!run.pending){
@@ -478,7 +519,7 @@
     evidenceResult=null;problem="";playing=false;clearTimeout(clock);quoteVersion++;taskData=null;figureBrief=null;
     if(same&&best){
       const p=best.plan;
-      Object.assign(state,{product:previous.product,view:4,maxView:4,replay:{decisions:retained.decisions},
+      Object.assign(state,{product:previous.product,view:4,maxView:4,replay:{runId:retained.id,decisions:retained.decisions},
         persona:p.persona,pitch:p.pitch,wording:p.wording,price:Number(p.price),route:p.route,tasks:p.tasks??{},seed:p.seed,manual:true});
       render({focus:true});void getTasks(!Object.keys(state.tasks).length);
     }else{
@@ -486,11 +527,14 @@
     }
   }
   function openDialog(mode){
-    const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品"}[mode];
+    const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
+    if(mode==="share"&&run?.day===30)content=`<label class="share-label">发布前可编辑<textarea id="share-draft" rows="11">${safe(shareDraft())}</textarea></label>
+      <div class="footer share-actions">${choice("copy-share",undefined,"复制复盘","primary")}
+      <a href="https://www.zhihu.com/" target="_blank" rel="noopener noreferrer">打开知乎 ↗</a><span id="copy-status" role="status"></span></div>`;
     if(mode==="review"&&run){
       const f=run.funnel;
       content=`<div class="funnel">${[["发现",f.discovered],["访问",f.clicked],["加购",f.own_added_to_cart],["成交",f.own_units]].map(([label,n])=>`<div><strong>${fmt(n)}</strong><small>${label}</small></div>`).join("")}</div>
@@ -509,21 +553,40 @@
     if(!dialog.open)dialog.showModal();
   }
   function leaderboardMarkup(){
-    if(leaderboardLoading)return '<p class="micro" role="status">正在读取排行榜…</p>';
+    const leaderboard=ranking?.entries;
+    if(!leaderboard&&rankRequest)return `<p class="micro" role="status">${rankSlow?"赛场正在启动，排行榜就绪后会自动显示。":"正在读取排行榜…"}</p>`;
     if(!leaderboard)return `<p class="micro">暂时无法读取排行榜。</p>${choice("leaderboard",undefined,"重试","ghost")}`;
     if(!leaderboard.length)return '<p class="micro">还没有玩家完成 30 天。</p>';
-    return `<p class="micro">按 30 天模拟净利润排序</p><ol class="rank player-rank">${leaderboard.map((row,i)=>
+    return `<p class="micro">按 30 天模拟净利润排序${rankRequest?" · 正在更新":Date.now()-ranking.at>45000?" · 上次加载":""}</p><ol class="rank player-rank">${leaderboard.map((row,i)=>
       `<li><span>${i+1}</span><b>${safe(row.player)} <small>${fmt(row.orders)} 单</small></b><strong>${money(row.net_profit,2)}</strong></li>`).join("")}</ol>`;
   }
-  async function showLeaderboard(){
-    if(leaderboardLoading){openDialog("leaderboard");return;}
-    leaderboardLoading=true;openDialog("leaderboard");
-    try{leaderboard=(await api("/leaderboard")).entries;}
-    catch{leaderboard=null;}
-    finally{
-      leaderboardLoading=false;
-      if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");
-    }
+  function fetchRanking(force=false){
+    if(rankRequest||(!force&&ranking&&Date.now()-ranking.at<45000))return rankRequest;
+    const repaint=()=>{if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");};
+    rankSlow=false;
+    const wait=setTimeout(()=>{rankSlow=true;repaint();},3000);
+    rankRequest=api("/leaderboard").then(({entries})=>{
+      if(!Array.isArray(entries))return;
+      ranking={at:Date.now(),entries};
+      try{localStorage.setItem(rankKey,JSON.stringify(ranking));}catch{}
+    }).catch(()=>{}).finally(()=>{clearTimeout(wait);rankRequest=null;repaint();});
+    return rankRequest;
+  }
+  function showLeaderboard(){
+    void fetchRanking();openDialog("leaderboard");
+  }
+  function shareDraft(){
+    const title=state.product?.title||"这个商品", crowd=persona()?.label||"本局目标客群";
+    const rounds=coachResult?.rounds?.map(row=>
+      `第 ${row.day} 天 · ${row.event}，我选择「${row.played.title}」。同状态重跑三天，「${row.suggested.title}」的模拟利润变化为 ${signed(row.delta)}。`);
+    const choices=rounds??(run.decision_log??[]).map(row=>`第 ${row.day} 天 · ${row.event}，我选择「${row.choice}」。`);
+    const comparison=outcome?.best?`\n同场对照 · ${outcome.best.note}，30 天模拟利润变化为 ${signed(outcome.best.delta)}。`:"";
+    return [`在美国推广${title}，怎么验证这个营销策略？`,
+      `我在 GoGlobal 做了 30 天教学模拟，目标客群是${crowd}，定价 ${money(state.price,2)}，主打「${state.wording||run?.selected_pitch||personas[state.pitch]?.pitch||"本局选定卖点"}」。`,
+      `模拟结果 · ${fmt(run.funnel.own_units)} 单，模拟净利润 ${money(run.ledger.pretax_contribution,2)}，投放 ${money(run.ledger.promotion_usd,2)}。`,
+      ...choices,comparison,
+      `仍想请教 · ${coachResult?.experiment||"如果在美国实际小额测试，你会先验证卖点、客群还是预算？"} 哪些条件会改变这个判断？欢迎分享有对照或数据支持的经验。`,
+      "以上为教学情境模拟。"].filter(Boolean).join("\n\n");
   }
   async function coach(){
     const current=state.runId;
@@ -553,32 +616,45 @@
     finally{evidenceLoading=false;if(dialog.open&&dialog.dataset.mode==="review")openDialog("review");}
   }
   async function boot(){
+    if(booting)return booting;
+    booting=loadGame();
+    try{await booting;}finally{booting=null;}
+  }
+  async function loadGame(){
     problem="";
     try{
-      status=await api("/status");
-      if(!state.deck.length)state.deck=await api("/products");
-      if(state.product)await loadSegments();
+      const [server,deck]=await Promise.all([api("/status"),state.deck.length?state.deck:api("/products")]);
+      status=server;state.deck=deck;
+      if(state.product)await loadSegments(false);
       if(state.runId){
         try{run=await api(`/runs/${state.runId}`);}catch(error){
-          if(error.status!==404)throw error;
+          if(![401,404].includes(error.status))throw error;
           state.runId=null;
         }
       }
       booted=true;$("#connection").textContent=status.engine+" · "+(status.deepseek_configured?"DeepSeek 可用":"引擎情景模式");
     }catch{problem="还没有连接上美国引擎。请重新连接。";}
     render();
-    if(run?.day===30)void results();
-    else if(run?.pending&&status?.studio_scenes>=2)void getEvent();
-    else if(!run&&state.view===3&&state.product)void getQuote();
-    else if(!run&&state.view===4&&state.product)void getTasks(!Object.keys(state.tasks).length);
-    else if(!run&&state.view===2&&state.product)void modelBrief();
   }
   function clicks(event){
     const button=event.target.closest("button[data-action]");
     if(!button||button.disabled)return;
     const {action,value}=button.dataset;
     if(action==="leaderboard"){void showLeaderboard();return;}
-    if(["review","custom"].includes(action)){openDialog(action);return;}
+    if(action==="intro"){void enterGame();return;}
+    if(action==="zhihu-login"){
+      const message=el("intro-status");message.dataset.manual="yes";
+      message.textContent=booted?"知乎登录暂时未开放，可匿名游玩。":"正在连接赛场，请稍后。";
+      return;
+    }
+    if(["review","custom","share"].includes(action)){openDialog(action);return;}
+    if(action==="copy-share"){
+      const draft=el("share-draft");
+      const feedback=el("copy-status");
+      Promise.resolve().then(()=>navigator.clipboard.writeText(draft.value)).then(()=>{feedback.textContent="已复制";}).catch(()=>{
+        draft.focus();draft.select();feedback.textContent="文字已选中，可手动复制。";
+      });return;
+    }
     if(action==="close"){dialog.close();return;}
     if(fromFile)return;
     switch(action){
@@ -693,5 +769,5 @@
   });
   memo.addEventListener("pointercancel",()=>{planDrag=null;});
   if(fromFile)render();
-  else{render();void boot();}
+  else{render();void boot();void fetchRanking();}
 })();

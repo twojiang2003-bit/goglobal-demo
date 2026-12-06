@@ -6,17 +6,17 @@
   <meta name="theme-color" content="#faf9fd">
   <title>GoGlobal · 美国市场营销模拟</title>
   <link rel="stylesheet" href="./campaign.css">
-  <link rel="stylesheet" href="./campaign-world.css">
-  <script defer src="./campaign-ui.js"></script>
-  <script type="module" src="./campaign-scene.mjs"></script>
+  <link rel="stylesheet" href="./campaign-world.css?v=3">
+  <script defer src="./campaign-ui.js?v=3"></script>
+  <script type="module" src="./campaign-scene.mjs?v=3"></script>
 </head>
 <body>
   <header class="nav">
-    <a class="brand" href="/play/" aria-label="GoGlobal"><span class="mark" aria-hidden="true">↗</span> GoGlobal</a>
+    <a class="brand" href="/play/" aria-label="GoGlobal"><img class="brand-icon" src="./goglobal-mark.png" alt=""> GoGlobal</a>
     <div class="nav-actions"><button class="quiet leaderboard-link" type="button" data-action="leaderboard">排行榜</button></div>
   </header>
   <main class="world">
-    <div class="game">
+    <div class="game opening">
       <section class="arena" aria-label="美国市场沙盘">
         <div class="arena-cover">
           <div class="arena-frame">
@@ -26,6 +26,13 @@
               <button id="clock-switch" type="button" data-action="toggle" aria-label="暂停投放" hidden>Ⅱ</button>
             </header>
             <div id="world-scene" aria-hidden="true"></div>
+            <section id="game-intro" class="game-intro" aria-labelledby="intro-title">
+              <h1 id="intro-title">AI 出海<br class="intro-break">营销模拟</h1>
+              <p>先模拟，再投放，降低试错成本。</p>
+              <div id="intro-account" class="intro-account">匿名玩家</div>
+              <button class="primary" id="intro-start" type="button" data-action="intro">开始 <span aria-hidden="true">→</span></button>
+              <small id="intro-status" role="status"></small>
+            </section>
             <div id="run-result" class="run-result" aria-live="polite" hidden></div>
             <div id="finish-celebration" aria-hidden="true"></div>
             <div id="counter-options" aria-label="柜台商品" hidden></div>

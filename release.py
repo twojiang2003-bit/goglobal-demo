@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 HERE = Path(__file__).resolve().parent
 UI = (
-    "GoGlobal V5.html", "campaign.css", "campaign-world.css", "campaign-ui.js", "campaign-scene.mjs",
+    "GoGlobal V5.html", "campaign.css", "campaign-world.css", "campaign-ui.js", "campaign-scene.mjs", "goglobal-mark.png",
 )
 
 
@@ -44,6 +44,7 @@ def engine(destination):
     play_directory = destination / "outputs" / "GoGlobal V5"
     static_files(play_directory, index_name="GoGlobal V5.html")
     shutil.copyfile(HERE / "campaign-coach.py", play_directory / "campaign-coach.py")
+    shutil.copyfile(HERE / "zhihu_login.py", play_directory / "zhihu_login.py")
     unpack("engine/", destination / "experiments" / "goglobal-engine")
 
 
