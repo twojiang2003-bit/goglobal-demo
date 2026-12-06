@@ -34,13 +34,14 @@ export async function onRequest({request, env}) {
   let target;
   try {
     target = new URL(env.GAME_API_ORIGIN);
-    if (target.protocol !== "https:" || target.username || target.password ||
-        target.origin === here.origin || (env.GAME_ORIGIN_SECRET?.length ?? 0) < 32) throw new Error("Missing origin");
+    if (target.protocol !== "https:" || target.username || target.password || target.origin === here.origin ||
+        (env.GAME_ORIGIN_SECRET && env.GAME_ORIGIN_SECRET.length < 32)) throw new Error("Invalid origin configuration");
   } catch {
     return failure(503, "The simulation server is not configured.");
   }
 
-  const headers = new Headers({"X-GoGlobal-Origin-Secret":env.GAME_ORIGIN_SECRET, "Accept":"application/json"});
+  const headers = new Headers({"Accept":"application/json"});
+  if (env.GAME_ORIGIN_SECRET) headers.set("X-GoGlobal-Origin-Secret", env.GAME_ORIGIN_SECRET);
   const cookies = request.headers.get("Cookie");
   if (cookies) headers.set("Cookie", cookies);
   let body;

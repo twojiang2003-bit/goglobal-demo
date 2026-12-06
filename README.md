@@ -4,11 +4,11 @@ Cloudflare Pages 提供网站，Python 主机运行 30 天模拟。云版用 Pos
 
 ## Cloudflare Pages
 
-从 GitHub 选择本仓库和 `main`。构建命令 `python3 release.py pages`，输出目录 `public`。页面站点默认跟随 `main` 的推送自动更新。在 Production 环境设置 `GAME_API_ORIGIN` 为 Python 主机的 HTTPS 地址，`GAME_ORIGIN_SECRET` 为两端共用的随机密钥。构建器生成同源 `/v1/training/*` 转发。
+从 GitHub 选择本仓库和 `main`。构建命令 `python3 release.py pages`，输出目录 `public`。页面站点默认跟随 `main` 的推送自动更新。在 Production 环境设置 `GAME_API_ORIGIN` 为 Python 主机的 HTTPS 地址。自管主机另需设置两端共用的 `GAME_ORIGIN_SECRET`。构建器生成同源 `/v1/training/*` 转发。
 
 ## Python 云主机
 
-Render 可从 `main` 导入 `render.yaml`。该 Blueprint 部署免费的 Docker Web 服务、自动更新和 30 天后到期的免费 PostgreSQL。生产环境需填写 `GOGLOBAL_PUBLIC_ORIGIN` 和 `GOGLOBAL_ORIGIN_SECRET`。连接串与源站主机名从 Render 获取。免费服务空闲会休眠，首次访问可能需要约一分钟。免费数据库到期后试玩停止，Render 会在宽限期后删除其中的数据。保持 Hobby 工作区、Free 实例且不添加支付方式即可避免超额用量收费。
+Render 可从 `main` 导入 `render.yaml`。该 Blueprint 部署免费的 Docker Web 服务、自动更新和 30 天后到期的免费 PostgreSQL，并生成匿名会话签名密钥。生成的 `onrender.com` 地址可以直接打开。启用独立的 Cloudflare 前端时，再在 Render 设置 `GOGLOBAL_PUBLIC_ORIGIN` 为 Pages 地址。免费服务空闲会休眠，首次访问可能需要约一分钟。免费数据库到期后试玩停止，Render 会在宽限期后删除其中的数据。保持 Hobby 工作区、Free 实例且不添加支付方式即可避免超额用量收费。
 
 自管 Linux 部署时，将本仓库检出到带持久磁盘的云主机，配置有权限读取该私有仓库的部署凭据。配置 `.env`，文件权限设为 `0600`。
 

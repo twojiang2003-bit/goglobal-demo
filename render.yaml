@@ -9,10 +9,8 @@ services:
     envVars:
       - key: PORT
         value: "8420"
-      - key: GOGLOBAL_PUBLIC_ORIGIN
-        sync: false
       - key: GOGLOBAL_ORIGIN_SECRET
-        sync: false
+        generateValue: true
       - key: GOGLOBAL_DATABASE_URL
         fromDatabase:
           name: goglobal-demo-state

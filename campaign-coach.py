@@ -584,7 +584,8 @@ class TrainingPostgres(Store):
             yield PostgresQueries(connection)
 
 
-def create_game_app(database, *, public_origin=None, origin_secret=None, origin_host=None, database_url=None):
+def create_game_app(database, *, public_origin=None, origin_secret=None, origin_host=None,
+                    database_url=None, direct_origin=None):
     hosts = ["localhost", "127.0.0.1", "testclient", "testserver"]
     if database_url and public_origin is None:
         raise ValueError("Hosted PostgreSQL requires public training mode")
@@ -594,6 +595,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         if not origin_secret or len(origin_secret) < 32 or not origin_host or parsed.scheme != "https" or not parsed.hostname or public_origin != f"https://{parsed.netloc}":
             raise ValueError("Set GOGLOBAL_PUBLIC_ORIGIN to the Pages HTTPS origin, GOGLOBAL_ORIGIN_HOST to the Python hostname and GOGLOBAL_ORIGIN_SECRET to a strong secret")
         hosts.append(origin_host)
+    trusted_origins = {public_origin, direct_origin} - {None}
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
     store = TrainingPostgres(database_url) if database_url else Store(database)
     table = "us_training_runs"
@@ -621,9 +623,9 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         if not request.url.path.startswith("/v1/training/"):
             return await call_next(request)
         secret = request.headers.get("x-goglobal-origin-secret", "")
-        if not hmac.compare_digest(secret.encode(), origin_secret.encode()):
+        if not direct_origin and not hmac.compare_digest(secret.encode(), origin_secret.encode()):
             return JSONResponse({"detail": "use the public game URL"}, status_code=403)
-        if request.method == "POST" and origin != public_origin:
+        if request.method == "POST" and origin not in trusted_origins:
             return JSONResponse({"detail": "same origin required"}, status_code=403)
         moment = monotonic()
         while public_requests and public_requests[0] <= moment - 60:
@@ -870,10 +872,11 @@ def main():
     parser.add_argument("--database", default=os.getenv("GOGLOBAL_V1_DB", str(ROOT.parent.parent / "experiments" /
                         "goglobal-engine" / "v1" / "state.local.sqlite")))
     args = parser.parse_args()
-    public_origin = os.getenv("GOGLOBAL_PUBLIC_ORIGIN")
+    direct_origin = os.getenv("RENDER_EXTERNAL_URL")
+    public_origin = os.getenv("GOGLOBAL_PUBLIC_ORIGIN") or direct_origin
     app = create_game_app(args.database, public_origin=public_origin, origin_secret=os.getenv("GOGLOBAL_ORIGIN_SECRET"),
                           origin_host=os.getenv("GOGLOBAL_ORIGIN_HOST") or os.getenv("RENDER_EXTERNAL_HOSTNAME"),
-                          database_url=os.getenv("GOGLOBAL_DATABASE_URL"))
+                          database_url=os.getenv("GOGLOBAL_DATABASE_URL"), direct_origin=direct_origin)
     uvicorn.run(app, host="0.0.0.0" if public_origin else "127.0.0.1", port=args.port)
 
 
