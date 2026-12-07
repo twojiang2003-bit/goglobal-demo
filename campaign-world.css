@@ -561,7 +561,9 @@ body{--header-height:55px;background:#f4eff4}
 #scene-price{color:#fff3da;font-family:"Chalkboard SE","Kaiti SC",system-ui;filter:none}
 #scene-price:not(.label-only){
   display:flex;flex-direction:column;justify-content:center;
-  gap:2cqw;padding:3% 5%;padding:3cqw 5cqw;font-size:clamp(9px,3.4cqw,18px);line-height:1.12
+  gap:clamp(2px,calc(var(--plane-width,320px) * .022),14px);
+  padding:calc(var(--plane-width,320px) * .035) calc(var(--plane-width,320px) * .055);
+  font-size:clamp(9px,calc(var(--plane-width,320px) * .035),18px);line-height:1.12
 }
 #scene-price.label-only{display:grid;place-content:center;font-size:clamp(13px,3.1vw,29px);pointer-events:none;padding:0}
 .arena-frame:has(#world-scene[data-live-store]:not([data-handoff])) #scene-price.label-only{display:none}
@@ -603,6 +605,10 @@ body{--header-height:55px;background:#f4eff4}
 .pricing-help-costs{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:0}
 .pricing-help-costs div{display:grid;gap:3px}
 .pricing-help-costs dd{margin:0;font-weight:700}
+@container (max-width:210px){
+  .pricing-product .pricing-help{min-height:19px}
+  .pricing-control{grid-template-columns:minmax(0,2.2fr) minmax(0,2.8fr)}
+}
 .price-trial-status,.price-trial-conditions,.price-trial-lesson,.price-trial-scope{
   margin:.65rem 0;color:var(--dim);font-size:13px;line-height:1.45
 }
