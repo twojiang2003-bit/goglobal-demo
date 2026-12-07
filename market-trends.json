@@ -1,0 +1,173 @@
+{
+  "source": "Deviantly Track",
+  "market": "US",
+  "source_url": "https://deviantly.ai/trending/products/today",
+  "data_to": "2026-12-07T04:00:00Z",
+  "window": {
+    "start": "2026-12-07",
+    "end": "2026-12-07",
+    "days": 1
+  },
+  "products": [
+    {
+      "id": "1731580743505383759",
+      "rank": 1,
+      "name": "PUTARE Wireless Induction Audio Speaker Stand, 5in1",
+      "seller": "PUTARE",
+      "category": "Phones & Electronics > Audio & Video > Speakers",
+      "price": 21.99
+    },
+    {
+      "id": "1732063594964226444",
+      "rank": 2,
+      "name": "Beauty Creations Flawless Stay Pressed Powder Foundation",
+      "seller": "Beauty Creations Cosmetics",
+      "category": "Beauty",
+      "price": 13.78
+    },
+    {
+      "id": "1729718097057910811",
+      "rank": 3,
+      "name": "Calcium Dark Spot Eye Cream",
+      "seller": "Dr.Melaxin",
+      "category": "Beauty & Personal Care > Skincare > Facial Massage Cream",
+      "price": 31.2
+    },
+    {
+      "id": "1732052189676081387",
+      "rank": 4,
+      "name": "Smooth & Clear Body Care Set",
+      "seller": "medicube US Store",
+      "category": "Beauty & Personal Care > Bath & Body Care > Body Care Sets",
+      "price": 87.1
+    },
+    {
+      "id": "1731528580940468633",
+      "rank": 5,
+      "name": "Nature x Science Rosemary Water and Rice Water |100% Natural",
+      "seller": "Bare Anatomy Haircare",
+      "category": "Beauty & Personal Care > Haircare & Styling > Hair Loss Products",
+      "price": 14.99
+    },
+    {
+      "id": "1729679758111249333",
+      "rank": 6,
+      "name": "Loaded Tea – Single Packet",
+      "seller": "Caffeine, Candles & Chaos",
+      "category": "General merchandise",
+      "price": 7.26
+    },
+    {
+      "id": "daily-84bb8f7eaeca11dc",
+      "rank": 7,
+      "name": "Women's Luxe Color Changing CC Cream Makeup Products",
+      "seller": "Luxe Cosmetics Shop",
+      "category": "Beauty",
+      "price": 51.87
+    },
+    {
+      "id": "1729583305380172048",
+      "rank": 8,
+      "name": "Essential Eyelash Growth Serum, Jumbo Size 0.5fl.oz",
+      "seller": "epais",
+      "category": "Beauty & Personal Care > Skincare > Eye Treatments",
+      "price": 30.0
+    },
+    {
+      "id": "1729718141631565851",
+      "rank": 9,
+      "name": "Calcium Multi Balm Eye Care Routine Korean Skin Care",
+      "seller": "Dr.Melaxin",
+      "category": "Beauty & Personal Care > Skincare > Moisturizers & Mists",
+      "price": 29.9
+    },
+    {
+      "id": "daily-92805f9e21200d64",
+      "rank": 10,
+      "name": "Dog Toy Flying Saucer Ball, 5-in-1 Transforming Pop-Up Disc",
+      "seller": "",
+      "category": "General merchandise",
+      "price": 38.99
+    },
+    {
+      "id": "1732321182598533162",
+      "rank": 11,
+      "name": "The Body Refining Trio",
+      "seller": "Chemist at Play",
+      "category": "beauty",
+      "price": 42.97
+    },
+    {
+      "id": "daily-4721780c9e3670af",
+      "rank": 12,
+      "name": "3D Popcorn Puffy Paint Pens, DIY Art Set with Graffiti",
+      "seller": "Pour Cranny",
+      "category": "General merchandise",
+      "price": 18.19
+    },
+    {
+      "id": "daily-7a3fb5eeb60938ea",
+      "rank": 13,
+      "name": "OANVA 2 in 1 facial & eyebrow hair trimmer for Women,",
+      "seller": "OANVA US",
+      "category": "Beauty",
+      "price": 13.99
+    },
+    {
+      "id": "1729447492824764479",
+      "rank": 14,
+      "name": "GOMYMO LED Drawing Board for Kids",
+      "seller": "GOMYMO",
+      "category": "General merchandise",
+      "price": 16.87
+    },
+    {
+      "id": "daily-442971a38417c986",
+      "rank": 15,
+      "name": "Boggs N' Ends",
+      "seller": "BoggBags",
+      "category": "General merchandise",
+      "price": 39.99
+    },
+    {
+      "id": "daily-c11a399002390753",
+      "rank": 16,
+      "name": "TIMEPHORIA Spectra Ultra Stay-Shine Transfer-Proof Lip",
+      "seller": "Timephoria US Store",
+      "category": "Beauty",
+      "price": 19.37
+    },
+    {
+      "id": "1732164626458252048",
+      "rank": 17,
+      "name": "Hismile iD Stain Whitening Mouthwash for White Teeth,",
+      "seller": "Hismile US",
+      "category": "Beauty & Personal Care > Nasal & Oral Care > Mouthwash",
+      "price": 19.98
+    },
+    {
+      "id": "1732352660592628585",
+      "rank": 18,
+      "name": "(KKPeople Easy-Off Bodysuit) Tummy Control Butt Lifter Faja",
+      "seller": "KKpeople Shapewear",
+      "category": "womenswear",
+      "price": 28.9
+    },
+    {
+      "id": "daily-cee3fd5f1794381a",
+      "rank": 19,
+      "name": "Voyage Nova",
+      "seller": "QAWAFI",
+      "category": "Beauty",
+      "price": 30.99
+    },
+    {
+      "id": "daily-99fe6511b7cdff5e",
+      "rank": 20,
+      "name": "5000mAh Mini Mobile Power Bank Charger",
+      "seller": "Drizzly",
+      "category": "General merchandise",
+      "price": 12.99
+    }
+  ]
+}

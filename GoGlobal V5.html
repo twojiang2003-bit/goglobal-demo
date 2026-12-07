@@ -3,17 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#faf9fd">
-  <title>GoGlobal · 美国市场营销模拟</title>
+  <meta name="theme-color" content="#fff1e1">
+  <link rel="icon" type="image/png" href="./goglobal-mark.png">
+  <title>GoGlobal · 美国市场营销训练</title>
   <link rel="stylesheet" href="./campaign.css">
-  <link rel="stylesheet" href="./campaign-world.css?v=3">
-  <script defer src="./campaign-ui.js?v=4"></script>
-  <script type="module" src="./campaign-scene.mjs?v=3"></script>
+  <link rel="stylesheet" href="./campaign-world.css?v=24">
+  <script defer src="./campaign-ui.js?v=20"></script>
+  <script type="module" src="./campaign-scene.mjs?v=25"></script>
 </head>
 <body>
   <header class="nav">
-    <a class="brand" href="/play/" aria-label="GoGlobal"><img class="brand-icon" src="./goglobal-mark.png" alt=""> GoGlobal</a>
-    <div class="nav-actions"><button class="quiet leaderboard-link" type="button" data-action="leaderboard">排行榜</button></div>
+    <a class="brand" href="/play/" aria-label="GoGlobal"><img class="brand-icon" src="./goglobal-mark.png" width="30" height="30" alt=""> GoGlobal</a>
+    <div class="nav-actions">
+      <div class="nav-account" id="intro-account" aria-label="玩家账号"><span class="account-mode">访客</span></div>
+      <button class="quiet leaderboard-link" type="button" data-action="leaderboard"><svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></svg>排行榜</button>
+      <div id="account-status" role="status" hidden></div>
+    </div>
   </header>
   <main class="world">
     <div class="game opening">
@@ -22,22 +27,37 @@
           <div class="arena-frame">
             <header class="page-head">
               <div class="world-day">DAY <b id="day">00</b><small> / 30</small></div>
-              <div class="kicker"><i></i> 美国市场模拟</div>
+              <div class="kicker"><i></i> 美国市场</div>
               <button id="clock-switch" type="button" data-action="toggle" aria-label="暂停投放" hidden>Ⅱ</button>
             </header>
             <div id="world-scene" aria-hidden="true"></div>
-            <section id="game-intro" class="game-intro" aria-labelledby="intro-title">
-              <h1 id="intro-title">AI 出海<br class="intro-break">营销模拟</h1>
-              <p>先模拟，再投放，降低试错成本。</p>
-              <div id="intro-account" class="intro-account">匿名玩家</div>
-              <button class="primary" id="intro-start" type="button" data-action="intro">开始 <span aria-hidden="true">→</span></button>
+            <div class="intro-actions" id="intro-actions">
+              <span class="visually-hidden" lang="zh-Hant-HK">世界市場 等你開拓</span>
               <small id="intro-status" role="status"></small>
-            </section>
+              <button class="primary" id="intro-start" type="button" data-action="intro">
+                <span class="intro-label">开始游玩</span><span aria-hidden="true">→</span>
+              </button>
+            </div>
             <div id="run-result" class="run-result" aria-live="polite" hidden></div>
             <div id="finish-celebration" aria-hidden="true"></div>
             <div id="counter-options" aria-label="柜台商品" hidden></div>
             <div id="scene-people" aria-label="街边的目标客群" hidden>
-              <svg id="people-wires" aria-hidden="true"><path/></svg><div id="persona-labels"></div><div id="persona-targets"></div>
+              <div id="persona-spotlight" aria-hidden="true" hidden>
+                <svg width="100%" height="100%">
+                  <defs>
+                    <linearGradient id="spot-beam-gradient" x2="0" y2="1">
+                      <stop stop-color="#fff7d5" stop-opacity=".57"/><stop offset=".34" stop-color="#fff2c8" stop-opacity=".31"/>
+                      <stop offset=".81" stop-color="#ffeab0" stop-opacity=".07"/><stop offset="1" stop-color="#ffe5ab" stop-opacity="0"/>
+                    </linearGradient>
+                    <filter id="spot-beam-soft" x="-35%" y="-14%" width="170%" height="136%"><feGaussianBlur stdDeviation="3.4"/></filter>
+                    <radialGradient id="spot-pool-gradient"><stop stop-color="#fff1c0" stop-opacity=".72"/><stop offset=".69" stop-color="#ffd88e" stop-opacity=".25"/><stop offset="1" stop-color="#ffd88e" stop-opacity="0"/></radialGradient>
+                  </defs>
+                  <ellipse class="floor-light" fill="url(#spot-pool-gradient)"/>
+                  <path class="spot-cone" fill="url(#spot-beam-gradient)" filter="url(#spot-beam-soft)"/>
+                  <ellipse class="spot-mouth" fill="#fff3cf" opacity=".47" filter="url(#spot-beam-soft)"/>
+                </svg>
+              </div>
+              <svg id="people-wires" aria-hidden="true"><path/></svg><div id="persona-labels" aria-live="polite"></div><div id="persona-hit-targets"></div><div id="persona-targets"></div>
             </div>
             <div id="scene-pitch" aria-label="商品卖点" hidden></div>
             <div id="scene-price" aria-label="店铺定价牌" hidden></div>
