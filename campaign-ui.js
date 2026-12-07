@@ -191,26 +191,18 @@
   }
   function priceStep(){
     const [min,max]=priceScale(), price=state.price;
-    const own=pricing?.cost??{unit:state.product.unit_cost,fulfillment:state.product.fulfillment,
-      total:Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0)};
+    const cost=pricing?.cost.total??Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0);
     const peer=pricing?.competitors, buyer=pricing?.buyer??persona();
-    const breakEven=own.fee_rate===undefined?"—":dollars(Math.ceil(Number(own.total)*100/(1-Number(own.fee_rate)))/100);
     const benefit=state.wording.trim()||state.pitchBrief?.part_labels[state.pitch]||state.replayPitchCopy||buyer?.need||"";
-    return `<div class="pricing-product"><strong>${safe(state.product.title)}</strong><small>美国市场</small></div>
+    const range=peer?`${money(peer.low,2)}–${money(peer.high,2).replace("$","")}`:pricingError?"暂不可用":"…";
+    return `<div class="pricing-product"><strong>${safe(state.product.title)}</strong>
+      ${choice("pricing-help",undefined,"定价依据","pricing-help")}</div>
       <div class="pricing-evidence">
-        <div class="pricing-cost"><span class="evidence-title">单件基础成本</span><strong>${dollars(own.total)}</strong>
-          <details><summary>成本明细</summary><div class="pricing-disclosure"><dl><div><dt>采购</dt><dd>${dollars(own.unit)}</dd></div>
-            <div><dt>履约</dt><dd>${dollars(own.fulfillment)}</dd></div>
-            <div><dt>结账费率</dt><dd>${own.fee_rate===undefined?"—":Math.round(Number(own.fee_rate)*10000)/100+"%"}</dd></div>
-            <div><dt>广告前盈亏线约</dt><dd>${breakEven}</dd></div></dl>
-            ${choice("pricing-help",undefined,"怎么选价？","pricing-help")}</div></details></div>
-        <div><span class="evidence-title">同类商品价格</span>
-          <strong>${peer?`${money(peer.low,2)}–${money(peer.high,2).replace("$","")}`:"—"}</strong>
-          <small>${peer?"本局示例竞品":pricingError?"读取失败":"正在读取…"}</small></div>
-        <div class="buyer-value"><span class="evidence-title">目标客群 · 消费者价值</span><strong>${safe(buyer?.label??"目标客群")}</strong>
-          <small class="buyer-price-benefit" title="${safe(benefit)}">${safe(benefit)}</small>
-          ${buyer?.price_attitude?`<small class="buyer-price-attitude">${safe(buyer.price_attitude)}</small>`:""}</div>
+        <div><span class="evidence-title">单件成本</span><strong>${dollars(cost)}</strong></div>
+        <div><span class="evidence-title">示例竞品价</span><strong title="${range}">${range}</strong></div>
       </div>
+      <div class="buyer-value"><strong>${safe(buyer?.label??"目标客群")}</strong>
+        <small title="${safe(benefit)}">${safe(benefit)}</small></div>
       <div class="pricing-control"><label class="pricing-amount"><span>你的售价</span><span class="price-value">$ <input id="number-price" type="number" min="1" max="5000" step=".01"
         placeholder="—" inputmode="decimal" value="${price??""}" aria-label="每件售价（美元）"></span></label>
         <div class="price-scale"><input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
@@ -219,9 +211,20 @@
         </div>
       </div>
       <div class="pricing-result">
-        <div><span>每单贡献（广告前）</span><output id="unit-margin">—</output></div>
-        <div><span>相对竞品定位</span><output id="price-position">—</output></div>
+        <div><span>每单贡献</span><output id="unit-margin">—</output></div>
+        <div><span>价位</span><output id="price-position">—</output></div>
       </div>`;
+  }
+  function pricingHelpMarkup(){
+    const cost=pricing?.cost, buyer=pricing?.buyer??persona();
+    const figures=cost?[
+      ["采购",dollars(cost.unit)],["履约",dollars(cost.fulfillment)],
+      ["结账费率",`${Math.round(Number(cost.fee_rate)*10000)/100}%`],
+      ["广告前盈亏线",dollars(Math.ceil(Number(cost.total)*100/(1-Number(cost.fee_rate)))/100)],
+    ]:[];
+    return `<dl class="pricing-help-costs">${figures.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>
+      ${buyer?.price_attitude?`<p class="price-trial-lesson">${safe(buyer.price_attitude)}</p>`:""}
+      <p class="price-trial-conditions">竞品价为本局示例。每单贡献已扣采购、履约和结账费。试卖两个价格，看看订单和总贡献怎么变。</p>`;
   }
   function updatePrice(){
     const margin=el("unit-margin"), position=el("price-position"), price=state.price;
@@ -399,7 +402,7 @@
     }
     const hud={day:run?.day??0,orders:run?.funnel.own_units??0,camera:shot,
       people:personas.map(row=>({...row,look:appearance(row)})),segment:current?.id,products:state.deck,product:state.product,shuffling,
-      actor:pending?.actor,running:Boolean(run)&&!opening};
+      actor:pending?.actor,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):""};
     globalThis.campaignHud=hud;
     window.dispatchEvent(new CustomEvent("campaign:hud",{detail:hud}));
   }
@@ -755,11 +758,11 @@
   }
   function openDialog(mode){
     const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎",
-      "pricing-trial":"5 天价格试卖","pricing-help":"怎么选价"}[mode];
+      "pricing-trial":"5 天价格试卖","pricing-help":"定价依据"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
     if(mode==="pricing-trial")content=pricingTrialMarkup();
-    if(mode==="pricing-help")content='<p class="price-trial-lesson">先看每单能剩多少钱，再看这个价在竞品里属于哪一档。如果定得更高，想想你选的卖点值不值得买家多付钱。</p><p class="price-trial-conditions">选两个你想验证的价格，分别试卖，再比较订单和每单贡献。</p>';
+    if(mode==="pricing-help")content=pricingHelpMarkup();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
     if(mode==="share"&&run?.day===30)content=`<label class="share-label">发布前可编辑<textarea id="share-draft" rows="11">${safe(shareDraft())}</textarea></label>
