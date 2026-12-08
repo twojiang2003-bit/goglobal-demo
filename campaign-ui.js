@@ -57,6 +57,7 @@
   if(state.pitchBrief?.version!==2)state.pitchBrief=null;
   const rankKey="goglobal.rank.cache.v1";
   let ranking=null, rankRequest=null, rankSlow=false;
+  let rankingOpen=false;
   try{
     const cached=JSON.parse(localStorage.getItem(rankKey));
     if(Array.isArray(cached?.entries)&&Date.now()-cached.at<86400000)ranking=cached;
@@ -337,6 +338,7 @@
   const shots=["counter","audience","pitch","price","plan"];
   const eventShots={rival:"rival",questions:"buyer-event",attention:"attention",fatigue:"fatigue"};
   function currentShot(){
+    if(rankingOpen)return "leaderboard";
     if(opening)return "opening";
     if(run)return run.pending?.camera??eventShots[run.pending?.type]??"shop";
     return !booted||fromFile?"shop":shots[state.view]??"shop";
@@ -366,6 +368,9 @@
     const dock=el("scene-controls"), shot=currentShot();
     if(game.dataset.scene==="counter"&&shot==="audience")leavingCounter=true;
     game.dataset.scene=shot;
+    game.classList.toggle("ranking-open",rankingOpen);
+    $(".leaderboard-link").setAttribute("aria-expanded",String(rankingOpen));
+    el("scene-leaderboard").hidden=!rankingOpen;
     game.classList.toggle("preparing",!opening&&!run&&booted&&!fromFile);
     game.classList.toggle("has-event",!opening&&Boolean(run?.pending));
     const parent=run?game:dock;
@@ -376,6 +381,9 @@
       const sign=el("scene-price");
       sign.hidden=!["shop","price"].includes(shot);
       if(!sign.hidden){sign.classList.add("label-only");sign.textContent=money(state.price,2);}
+    }
+    if(rankingOpen){
+      for(const id of ["scene-people","scene-pitch","scene-price","scene-memo"])el(id).hidden=true;
     }
   }
   function subjectScene(segment=state.persona){
@@ -682,7 +690,7 @@
   function schedule(){
     clearTimeout(clock);
     const automatic=replayAction();
-    if(playing&&run&&run.day<30&&(!run.pending||automatic))clock=setTimeout(()=>advance(automatic),700/state.speed);
+    if(!rankingOpen&&playing&&run&&run.day<30&&(!run.pending||automatic))clock=setTimeout(()=>advance(automatic),700/state.speed);
   }
   function replayAction(){
     const event=run?.pending, remembered=state.replay?.decisions[event?.day];
@@ -781,14 +789,17 @@
   function leaderboardMarkup(){
     const leaderboard=ranking?.entries;
     if(!leaderboard&&rankRequest)return `<p class="micro" role="status">${rankSlow?"赛场正在启动，排行榜就绪后会自动显示。":"正在读取排行榜…"}</p>`;
-    if(!leaderboard)return `<p class="micro">暂时无法读取排行榜。</p>${choice("leaderboard",undefined,"重试","ghost")}`;
+    if(!leaderboard)return `<p class="micro">暂时无法读取排行榜。</p>${choice("leaderboard-retry",undefined,"重试","ghost")}`;
     if(!leaderboard.length)return '<p class="micro">还没有玩家完成 30 天。</p>';
     return `<p class="micro">按 30 天净利润排序${rankRequest?" · 正在更新":Date.now()-ranking.at>45000?" · 上次加载":""}</p><ol class="rank player-rank">${leaderboard.map((row,i)=>
       `<li><span>${i+1}</span><b>${safe(row.player)} <small>${fmt(row.orders)} 单</small></b><strong>${money(row.net_profit,2)}</strong></li>`).join("")}</ol>`;
   }
   function fetchRanking(force=false){
     if(rankRequest||(!force&&ranking&&Date.now()-ranking.at<45000))return rankRequest;
-    const repaint=()=>{if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");};
+    const repaint=()=>{
+      if(rankingOpen)el("leaderboard-rows").innerHTML=leaderboardMarkup();
+      if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");
+    };
     rankSlow=false;
     const wait=setTimeout(()=>{rankSlow=true;repaint();},3000);
     rankRequest=api("/leaderboard").then(({entries})=>{
@@ -799,7 +810,26 @@
     return rankRequest;
   }
   function showLeaderboard(){
-    void fetchRanking();openDialog("leaderboard");
+    if(game.querySelector(".arena-frame[data-entering]"))return;
+    if(rankingOpen){closeLeaderboard();return;}
+    if(!$("#world-scene[data-live-store]")){
+      void fetchRanking();openDialog("leaderboard");return;
+    }
+    if(dialog.open)dialog.close();
+    rankingOpen=true;clearTimeout(clock);
+    void fetchRanking();
+    el("leaderboard-rows").innerHTML=leaderboardMarkup();
+    window.addEventListener("campaign:arrived",()=>el("leave-leaderboard").focus({preventScroll:true}),{once:true});
+    render();
+  }
+  function closeLeaderboard(){
+    if(!rankingOpen||game.querySelector(".arena-frame[data-entering]"))return;
+    rankingOpen=false;
+    window.addEventListener("campaign:arrived",()=>{
+      $(".leaderboard-link").focus({preventScroll:true});
+      schedule();
+    },{once:true});
+    render();
   }
   function shareDraft(){
     const title=state.product?.title||"这个商品", crowd=persona()?.label||"本局目标客群";
@@ -869,6 +899,13 @@
     if(!button||button.disabled)return;
     const {action,value}=button.dataset;
     if(action==="leaderboard"){void showLeaderboard();return;}
+    if(action==="leaderboard-close"){closeLeaderboard();return;}
+    if(action==="leaderboard-retry"){
+      void fetchRanking(true);
+      if(rankingOpen)el("leaderboard-rows").innerHTML=leaderboardMarkup();
+      else openDialog("leaderboard");
+      return;
+    }
     if(action==="intro"){void enterGame();return;}
     if(action==="zhihu-login"){void signIn();return;}
     if(["review","custom","share","pricing-help"].includes(action)){openDialog(action);return;}
@@ -932,6 +969,9 @@
     }
   }
   document.addEventListener("click",clicks);
+  document.addEventListener("keydown",event=>{
+    if(event.key==="Escape"&&rankingOpen){event.preventDefault();closeLeaderboard();}
+  });
   el("scene-price").addEventListener("pointerdown",event=>{
     if(event.target.id==="price-slider"&&state.price===null){
       event.target.dispatchEvent(new Event("input",{bubbles:true}));

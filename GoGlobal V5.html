@@ -7,16 +7,16 @@
   <link rel="icon" type="image/png" href="./goglobal-mark.png">
   <title>GoGlobal · 美国市场营销训练</title>
   <link rel="stylesheet" href="./campaign.css">
-  <link rel="stylesheet" href="./campaign-world.css?v=29">
-  <script defer src="./campaign-ui.js?v=23"></script>
-  <script type="module" src="./campaign-scene.mjs?v=28"></script>
+  <link rel="stylesheet" href="./campaign-world.css?v=30">
+  <script defer src="./campaign-ui.js?v=24"></script>
+  <script type="module" src="./campaign-scene.mjs?v=29"></script>
 </head>
 <body>
   <header class="nav">
     <a class="brand" href="/play/" aria-label="GoGlobal"><img class="brand-icon" src="./goglobal-mark.png" width="30" height="30" alt=""> GoGlobal</a>
     <div class="nav-actions">
       <div class="nav-account" id="intro-account" aria-label="玩家账号"><span class="account-mode">访客</span></div>
-      <button class="quiet leaderboard-link" type="button" data-action="leaderboard"><svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></svg>排行榜</button>
+      <button class="quiet leaderboard-link" type="button" data-action="leaderboard" aria-controls="scene-leaderboard"><svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0zm0 2H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 1h8"/></svg>排行榜</button>
       <div id="account-status" role="status" hidden></div>
     </div>
   </header>
@@ -33,6 +33,11 @@
             <div id="world-scene" aria-hidden="true">
               <img class="storefront-preview" src="./media/storefront-preview.webp" width="881" height="717" alt="" fetchpriority="high">
             </div>
+            <button id="ranking-stand-hit" type="button" data-action="leaderboard" aria-controls="scene-leaderboard" aria-label="打开店旁排行榜" hidden></button>
+            <section id="scene-leaderboard" aria-label="排行榜" hidden>
+              <div id="leaderboard-rows" tabindex="0"></div>
+              <button id="leave-leaderboard" class="quiet" type="button" data-action="leaderboard-close">← 返回</button>
+            </section>
             <div class="intro-actions" id="intro-actions">
               <span class="visually-hidden" lang="zh-Hant-HK">世界市場 等你開拓</span>
               <small id="intro-status" role="status"></small>

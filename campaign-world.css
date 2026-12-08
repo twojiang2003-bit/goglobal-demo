@@ -348,10 +348,35 @@ body{--header-height:55px;background:#f4eff4}
 .arena-frame [data-camera-text]{opacity:calc(var(--camera-text-opacity,0) * var(--camera-prop-visible,1));pointer-events:none}
 .arena-frame :is(#counter-options,#scene-people,#scene-pitch)[data-camera-outgoing][hidden]{display:block!important}
 .arena-frame #scene-price[data-camera-outgoing][hidden]{display:flex!important}
-.arena-frame :is(#scene-memo,#scene-event-marker)[data-camera-outgoing][hidden]{display:grid!important}
+.arena-frame :is(#scene-memo,#scene-event-marker,#scene-leaderboard)[data-camera-outgoing][hidden]{display:grid!important}
 .arena-frame [data-camera-text] :is(button,a,input,summary){pointer-events:none}
 .arena-frame[data-counter-exit] #counter-options :is(.counter-source,#counter-refresh){opacity:0;transition:opacity .24s var(--ease)}
 .world .game:has(.arena-frame[data-entering]) > .console{pointer-events:none}
+.world .game.ranking-open :is(#intro-actions,#scene-controls,.score-hud,.page-head,#run-result,#finish-celebration),
+.world .game.ranking-open > .console{visibility:hidden}
+#ranking-stand-hit,#scene-leaderboard{
+  position:absolute;z-index:4;left:var(--prop-x);top:var(--prop-y);width:var(--plane-width);height:var(--plane-height);
+  transform:translate(-50%,-50%) skewY(var(--plane-tilt,0rad));box-sizing:border-box;
+}
+#ranking-stand-hit{background:none;border:0;padding:0;box-shadow:none;cursor:pointer}
+#ranking-stand-hit:is(:hover,:focus-visible){outline:2px solid #ffe4a8;outline-offset:2px}
+#scene-leaderboard{
+  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:4px;container-type:inline-size;text-align:left;
+  padding:calc(var(--plane-width,300px) * .04);background:linear-gradient(155deg,#f8e8d0,#edd8b7);
+  color:#4e382e;overflow:hidden;
+}
+#leaderboard-rows{overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;padding-inline:2px}
+#scene-leaderboard .micro{font-size:clamp(10px,4cqw,15px);line-height:1.24;color:#604938;margin:3px 0 6px}
+#scene-leaderboard .player-rank{margin:0;gap:2px}
+#scene-leaderboard .player-rank li{
+  grid-template-columns:1.6em minmax(0,1fr) auto;gap:3px;margin:0;padding:5px 6px;
+  background:#fff7e6;color:#49362c;border-color:#d8bb97;border-radius:4px;font-size:clamp(10px,4.1cqw,18px);
+}
+#scene-leaderboard .player-rank li:first-child{background:#f6dfaa;border-color:#c9a46e}
+#scene-leaderboard .player-rank b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#scene-leaderboard .player-rank small{margin:0;color:#765947;font-size:.8em}
+#leave-leaderboard{justify-self:start;min-height:36px;padding:4px 12px;color:#583b2c;background:#fff2d6;border:1px solid #a98462}
+@media (pointer:coarse){#leave-leaderboard{min-height:44px}}
 .world .game.preparing #scene-controls {transition:opacity 160ms var(--ease)}
 .arena-frame[data-entering] + #scene-controls{pointer-events:none}
 #world-scene[data-camera=counter] {background:var(--scene-background)}
