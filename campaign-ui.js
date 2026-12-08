@@ -195,25 +195,58 @@
     const [min,max]=priceRange(cost,market);
     const at=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
     const marketLow=market?at(market.low):0, marketHigh=market?at(market.high):0;
+    const marketMiddle=(marketLow+marketHigh)/2;
     return `<header class="chalk-menu-head"><div class="chalk-menu-title" lang="en">Price Menu</div>
         <strong>${safe(state.product.title)}</strong></header>
       <div class="chalk-price-card"><div class="chalk-price"><label class="visually-hidden" for="price-slider">你的售价</label>
         <output id="price-value" for="price-slider">${price===null?"—":dollars(price)}</output></div>
-      <div class="chalk-axis" style="--cost-at:${at(cost)}%;--market-from:${marketLow}%;--market-to:${marketHigh}%;--market-mid:${(marketLow+marketHigh)/2}%">
-        <div class="chalk-limits"><span>${money(min,2)}</span><span>${money(max,2)}</span></div>
+      <div class="chalk-axis" style="--cost-at:${at(cost)}%;--market-from:${marketLow}%;--market-to:${marketHigh}%;--market-mid:${marketMiddle}%">
+        <div class="chalk-limits" id="chalk-amounts">
+          <span data-axis-at="0" aria-label="最低价 ${money(min,2)}">${money(min,2)}</span>
+          ${cost===null?"":`<span class="chalk-cost-amount" data-axis-at="${at(cost)}" aria-label="成本线 ${dollars(cost)}">${dollars(cost)}</span>`}
+          ${market?`<span class="chalk-market-amount" data-axis-at="${marketMiddle}" aria-label="市场价格带 ${dollars(market.low)} 至 ${dollars(market.high)}">${dollars(market.low)}–${dollars(market.high)}</span>`:""}
+          <span data-axis-at="100" aria-label="最高价 ${money(max,2)}">${money(max,2)}</span>
+        </div>
         <div class="chalk-rail">
           <div class="chalk-track" aria-hidden="true">${market?'<i class="chalk-band"></i>':""}${cost===null?"":'<i class="chalk-cost-tick"></i>'}</div>
           ${market?'<i class="chalk-market-bracket" aria-hidden="true"></i>':""}
           <input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
-            value="${price??((min+max)/2).toFixed(2)}" aria-describedby="chalk-notes" aria-valuetext="${price===null?"尚未选定":dollars(price)}">
+            value="${price??((min+max)/2).toFixed(2)}" aria-describedby="chalk-amounts" aria-valuetext="${price===null?"尚未选定":dollars(price)}">
         </div>
         <div class="chalk-notes" id="chalk-notes">
-          ${cost===null?"":`<div class="chalk-note chalk-cost-label"><strong>${dollars(cost)}</strong><span>成本线</span></div>`}
-          ${market?`<div class="chalk-note chalk-market-label"><strong>${dollars(market.low)}–${dollars(market.high)}</strong><span>市场价格带</span></div>`:""}
+          ${cost===null?"":'<div class="chalk-note chalk-cost-label">成本线</div>'}
+          ${market?'<div class="chalk-note chalk-market-label">市场价格带</div>':""}
           ${pricing?"":`<small class="chalk-status" role="status">${pricingError?"暂时无法读取定价参考":"正在读取定价参考…"}</small>`}
         </div>
       </div></div>`;
   }
+  function layoutPriceAmounts(){
+    const row=el("chalk-amounts"), width=row?.clientWidth;
+    if(!width)return;
+    const labels=Array.from(row.children).sort((a,b)=>Number(a.dataset.axisAt)-Number(b.dataset.axisAt));
+    const axisWidth=row.parentElement.clientWidth, inset=(width-axisWidth)/2, gap=4;
+    const notes=el("chalk-notes"), [costNote,marketNote]=notes.querySelectorAll(".chalk-note");
+    if(costNote&&marketNote){
+      const cost=costNote.getBoundingClientRect(),market=marketNote.getBoundingClientRect();
+      notes.classList.toggle("notes-side-by-side",cost.right+gap<market.left||market.right+gap<cost.left);
+    }
+    row.style.removeProperty("font-size");
+    let sizes=labels.map(label=>label.offsetWidth);
+    const fontRatio=(width-gap*(labels.length-1))/sizes.reduce((sum,size)=>sum+size,0);
+    if(fontRatio<1){
+      row.style.fontSize=parseFloat(getComputedStyle(row).fontSize)*Math.max(.65,fontRatio)+"px";
+      sizes=labels.map(label=>label.offsetWidth);
+    }
+    let leftEdge=0, remaining=sizes.reduce((sum,size)=>sum+size,0)+gap*(labels.length-1);
+    labels.forEach((label,index)=>{
+      const preferred=inset+axisWidth*Number(label.dataset.axisAt)/100-sizes[index]/2;
+      const left=Math.max(leftEdge,Math.min(width-remaining,preferred));
+      label.style.left=left+"px";
+      leftEdge=left+sizes[index]+gap;
+      remaining-=sizes[index]+gap;
+    });
+  }
+  new ResizeObserver(layoutPriceAmounts).observe(el("scene-price"));
   function planStep(){
     const catalog=taskData??Object.values(taskDefaults);
     const spent=plannedSpend();
@@ -254,7 +287,7 @@
       if(!el("buyer-distribution"))people.insertAdjacentHTML("beforeend",buyerStep());
     }
     if(i===2)pitchNode.innerHTML=pitchStep()+'<small id="pitch-source" role="status">'+safe(pitchSource())+'</small>';
-    if(i===3){priceNode.innerHTML=priceStep();priceNode.classList.remove("label-only");}
+    if(i===3){priceNode.innerHTML=priceStep();priceNode.classList.remove("label-only");layoutPriceAmounts();}
     if(i===4)memo.innerHTML=planStep();
   }
   const alertBox=()=>problem?`<div class="error" role="alert">${safe(problem)}</div>`:"";
