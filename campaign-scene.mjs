@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=19";
+import {mountStore} from "./campaign-store.mjs?v=20";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -409,7 +409,7 @@ function priceStand(){
       <path d="M-73 41l-3 39 8 2 5-39m123-2 6 37 9-.8-7-39" fill="#ae8b75"/>
       <path d="M-77-61h153l7 5V57H-77z" fill="#a68876"/>
       <rect x="-77" y="-61" width="154" height="117" rx="4" fill="#c9ab90"/>
-      <rect x="-69" y="-53" width="138" height="107" rx="2" fill="#35303a"/>
+      <rect x="-69" y="-53" width="138" height="107" rx="2" fill="#263a30"/>
       <path d="M-74-57h149M-72 54h145" stroke="#f2dabb" opacity=".8"/>
     </g></g>`;
 }

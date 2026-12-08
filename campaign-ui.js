@@ -177,61 +177,37 @@
   }
   const priceMoney=new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"});
   const dollars=value=>priceMoney.format(Number(value)||0);
-  const contributionMoney=value=>(Number(value)>0?"+":"")+dollars(value);
-
-  function priceScale(){
-    const base=Number(pricing?.cost.total??(Number(state.product?.unit_cost||0)+Number(state.product?.fulfillment||0)));
-    const low=Number(pricing?.competitors.low||0), high=Number(pricing?.competitors.high||0);
-    return [Math.max(1,Math.min(Math.floor((low||base||2)*.55),Math.floor(base),state.price??5000)),
-      Math.min(5000,Math.max(16,Math.ceil(base*2.5),Math.ceil(high*1.45),state.price??1))];
-  }
-  function priceMarks(min,max){
-    const own=pricing?.cost.total??Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0);
-    const peer=pricing?.competitors;
-    const spot=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
-    return `<div class="price-mark cost" style="--from:${spot(own)}%;--to:${spot(own)}%"><i aria-hidden="true"></i><span>单件成本</span><strong>${dollars(own)}</strong></div>
-      ${peer?`<div class="price-mark peers" style="--from:${spot(peer.low)}%;--to:${spot(peer.high)}%"><i aria-hidden="true"></i>
-        <span>竞品价带 · 示例</span><strong>${money(peer.low,2)}–${money(peer.high,2)}</strong></div>`:pricingError?'<small>竞品价暂不可用</small>':""}`;
+  function priceRange(cost, market){
+    const points=[cost,market?.low,market?.high,pricing?.reference,state.product.anchor,
+      Number(state.product.unit_cost)+Number(state.product.fulfillment)].map(Number).filter(n=>Number.isFinite(n)&&n>0);
+    const low=points.length?Math.min(...points):1;
+    const high=points.length?Math.max(...points):1;
+    const min=Math.max(1,Math.min(4999,Math.floor(low*.62),Math.floor(state.price??5000)));
+    const max=Math.min(5000,Math.max(min+1,Math.ceil(high*1.4),Math.ceil(state.price??1)));
+    return [min,max];
   }
   function priceStep(){
-    const [min,max]=priceScale(), price=state.price;
-    const buyer=pricing?.buyer??persona();
-    const benefit=state.wording.trim()||state.pitchBrief?.part_labels[state.pitch]||state.replayPitchCopy||buyer?.need||"";
-    return `<div class="pricing-product"><div><strong>${safe(state.product.title)}</strong>
-      <div class="buyer-value"><small>${safe(buyer?.label??"目标客群")}</small>${benefit?`<small title="${safe(benefit)}"> · ${safe(benefit)}</small>`:""}</div></div>
-      ${choice("pricing-help",undefined,"定价依据","pricing-help")}</div>
-      <div class="pricing-control"><label class="pricing-amount"><span>你的售价</span><span class="price-value">$ <input id="number-price" type="number" min="1" max="5000" step=".01"
-        placeholder="—" inputmode="decimal" value="${price??""}" aria-label="每件售价（美元）"></span></label>
-        <div class="price-scale"><input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
-          value="${price??(min+max)/2}" aria-label="拖动选择售价（美元）">
-          <div class="price-scale-labels"><span id="price-scale-min">${money(min,2)}</span><span id="price-scale-max">${money(max,2)}</span></div>
-          <div id="price-marks">${priceMarks(min,max)}</div>
+    const price=state.price, market=pricing?.competitors;
+    const cost=pricing?.cost?.break_even==null?null:Number(pricing.cost.break_even);
+    const [min,max]=priceRange(cost,market);
+    const at=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
+    const marketLow=market?at(market.low):0, marketHigh=market?at(market.high):0;
+    const scope="进货、履约和结账费 · 广告前";
+    return `<div class="chalk-price"><label for="price-slider">你的售价</label>
+        <output id="price-value" for="price-slider">${price===null?"—":dollars(price)}</output></div>
+      <div class="chalk-axis" style="--cost-at:${at(cost)}%;--market-from:${marketLow}%;--market-to:${marketHigh}%;--market-mid:${(marketLow+marketHigh)/2}%">
+        <div class="chalk-limits"><span>${money(min,2)}</span><span>${money(max,2)}</span></div>
+        <div class="chalk-rail">
+          <div class="chalk-track" aria-hidden="true">${market?'<i class="chalk-band"></i>':""}${cost===null?"":'<i class="chalk-cost-tick"></i>'}</div>
+          <input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
+            value="${price??((min+max)/2).toFixed(2)}" aria-describedby="chalk-notes" aria-valuetext="${price===null?"尚未选定":dollars(price)}">
         </div>
-      </div>
-      <div class="pricing-result">
-        <div><span>每单贡献</span><output id="unit-margin">—</output></div>
-        <div><span>价位</span><output id="price-position">—</output></div>
+        <div class="chalk-notes" id="chalk-notes">
+          ${cost===null?"":`<div class="chalk-note chalk-cost-label"><strong>${dollars(cost)}</strong> 成本线${cost>max?" · 高于量程":cost<min?" · 低于量程":""}<small>${scope}</small></div>`}
+          ${market?`<div class="chalk-note chalk-market-label"><strong>${dollars(market.low)}–${dollars(market.high)}</strong> <small>市场价格带${market.source==="scenario"?" · 情景":""}</small></div>`:""}
+          ${pricing?"":`<small class="chalk-status" role="status">${pricingError?"暂时无法读取定价参考":"正在读取定价参考…"}</small>`}
+        </div>
       </div>`;
-  }
-  function pricingHelpMarkup(){
-    const cost=pricing?.cost;
-    const figures=cost?[
-      ["每件进货",dollars(cost.unit)],["每件打包和配送",dollars(cost.fulfillment)],
-      ["成交后按售价扣费",`${Math.round(Number(cost.fee_rate)*10000)/100}%`],
-      ["不算广告的保本价",dollars(Math.ceil(Number(cost.total)*100/(1-Number(cost.fee_rate)))/100)],
-    ]:[];
-    return `<dl class="pricing-help-costs">${figures.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      <p class="pricing-help-copy">每卖一件，售价扣掉进货、配送和按比例收取的费用，剩下的是每单贡献。保本价是每单贡献刚好约为零的售价，广告费另外算。</p>`;
-  }
-  function updatePrice(){
-    const margin=el("unit-margin"), position=el("price-position"), price=state.price;
-    if(!margin)return;
-    const cost=pricing?.cost, peer=pricing?.competitors;
-    const cents=Number.isFinite(price)?Math.round(price*100):null;
-    const result=cost&&cents!==null?(cents-Math.round(cents*Number(cost.fee_rate))-Math.round(Number(cost.total)*100))/100:null;
-    margin.textContent=result===null?"—":contributionMoney(result);
-    margin.classList.toggle("loss",result!==null&&result<0);
-    position.textContent=peer&&cents!==null?(price<Number(peer.low)?"低于竞品":price>Number(peer.high)?"高于竞品":"主流价位"):"—";
   }
   function planStep(){
     const catalog=taskData??Object.values(taskDefaults);
@@ -273,7 +249,7 @@
       if(!el("buyer-distribution"))people.insertAdjacentHTML("beforeend",buyerStep());
     }
     if(i===2)pitchNode.innerHTML=pitchStep()+'<small id="pitch-source" role="status">'+safe(pitchSource())+'</small>';
-    if(i===3){priceNode.innerHTML=priceStep();priceNode.classList.remove("label-only");updatePrice();}
+    if(i===3){priceNode.innerHTML=priceStep();priceNode.classList.remove("label-only");}
     if(i===4)memo.innerHTML=planStep();
   }
   const alertBox=()=>problem?`<div class="error" role="alert">${safe(problem)}</div>`:"";
@@ -720,22 +696,21 @@
     }
   }
   function openDialog(mode){
-    const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎",
-      "pricing-help":"定价依据"}[mode];
+    const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
-    if(mode==="pricing-help")content=pricingHelpMarkup();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
     if(mode==="share"&&run?.day===30)content=`<label class="share-label">发布前可编辑<textarea id="share-draft" rows="11">${safe(shareDraft())}</textarea></label>
       <div class="footer share-actions">${choice("copy-share",undefined,"复制复盘","primary")}
       <a href="https://www.zhihu.com/" target="_blank" rel="noopener noreferrer">打开知乎 ↗</a><span id="copy-status" role="status"></span></div>`;
     if(mode==="review"&&run){
-      const f=run.funnel;
+      const f=run.funnel, lesson=run.pricing_feedback;
       content=`<div class="funnel">${[["发现",f.discovered],["访问",f.clicked],["加购",f.own_added_to_cart],["成交",f.own_units]].map(([label,n])=>{
         const share=f.discovered?Math.min(100,n/f.discovered*100):0;
         return `<div><small>${label}</small><span class="funnel-track" aria-hidden="true"><i style="--fill:${share}%"></i></span><strong>${fmt(n)}</strong></div>`;
       }).join("")}</div>
+        ${lesson?`<div class="note">按初始售价 ${dollars(lesson.initial_price)}，每单贡献为 ${dollars(lesson.contribution_before_ads)}。已扣进货、履约和结账费，广告费另计。</div>`:""}
         <div class="note">利润为扣商品、履约、平台费和广告后的税前贡献。当前客群是教学设定，采纳 AI 建议前先核验当地数据或同条件对照。</div>
         <div class="footer">${status?.zhihu_configured?choice("evidence",undefined,evidenceLoading?"搜索中…":"查知乎经验","ghost",undefined,evidenceLoading?"disabled":""):""}</div>
         <div id="review-sources" aria-live="polite"></div>`;
@@ -900,7 +875,7 @@
     }
     if(action==="intro"){void enterGame();return;}
     if(action==="zhihu-login"){void signIn();return;}
-    if(["review","custom","share","pricing-help"].includes(action)){openDialog(action);return;}
+    if(["review","custom","share"].includes(action)){openDialog(action);return;}
     if(action==="copy-share"){
       const draft=el("share-draft");
       const feedback=el("copy-status");
@@ -924,7 +899,7 @@
       }
       case "go":void enter(Number(value));break;
       case "next":
-        if(state.view!==3||el("number-price")?.reportValidity())void enter(state.view===1&&!personas.length?1:state.view+1);
+        if(state.view!==3||Number.isFinite(state.price)&&state.price>=1&&state.price<=5000)void enter(state.view===1&&!personas.length?1:state.view+1);
         break;
       case "persona":choosePersona(value);break;
       case "pitch":
@@ -983,19 +958,13 @@
       if(Number(input.value)>cap)input.value=cap;
       showPlannedBudget();return;
     }
-    if(["number-price","price-slider"].includes(input.id)){
-      state.price=input.value===""?null:Number(input.value);
+    if(input.id==="price-slider"){
+      state.price=Number(input.value);
       state.manual=true;
-      if(input.id==="price-slider")el("number-price").value=state.price;
-      else{
-        const slider=el("price-slider"), [min,max]=priceScale();
-        slider.min=min;slider.max=max;slider.value=state.price??(min+max)/2;
-        el("price-scale-min").textContent=money(min,2);
-        el("price-scale-max").textContent=money(max,2);
-        el("price-marks").innerHTML=priceMarks(min,max);
-      }
-      updatePrice();
-      panel.querySelector('[data-action="next"]').disabled=!state.price||state.price<1||state.price>5000||!el("number-price").validity.valid;
+      const label=dollars(state.price);
+      el("price-value").textContent=label;
+      input.setAttribute("aria-valuetext",label);
+      panel.querySelector('[data-action="next"]').disabled=false;
       save();
     }
     if(input.id==="pitch-wording"){

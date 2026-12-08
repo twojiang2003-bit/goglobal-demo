@@ -4,7 +4,7 @@ import asyncio
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager, suppress
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 from functools import lru_cache
 from hashlib import blake2s
 import hmac
@@ -977,12 +977,14 @@ def pricing_context(plan, profiles):
     prices = sorted(rival.price_usd for rival in world.rivals)
     fee_rate = Decimal(str(world.checkout_fee_rate))
     base_cost = world.product.unit_cost_usd + world.product.fulfillment_cost_usd
+    break_even = (base_cost / (1 - fee_rate)).quantize(Decimal(".01"), rounding=ROUND_CEILING)
     wallet = Decimal(str(group["wallet"]))
     price_attitude = ("偏重比价，会先看同类商品的到手价" if wallet < (prices[0]+prices[-1])/2 else
                       "会把使用价值和到手价放在一起比较")
     return {
         "cost": {"unit": world.product.unit_cost_usd, "fulfillment": world.product.fulfillment_cost_usd,
-                 "total": base_cost, "fee_rate": fee_rate},
+                 "total": base_cost, "fee_rate": fee_rate, "break_even": break_even},
+        "reference": reference(plan),
         "competitors": {"low": prices[0], "high": prices[-1], "source": "scenario"},
         "buyer": {"label": group["label"], "need": group["need"], "price_attitude": price_attitude},
     }
@@ -1256,12 +1258,17 @@ def response(key, campaign):
     name = campaign.schedule.get(upcoming)
     pending = event_card(campaign, upcoming, name) if name else None
     choices = []
+    pricing_feedback = {}
     if world.current_day == HORIZON:
+        cost = world.config.product.unit_cost_usd + world.config.product.fulfillment_cost_usd
+        fee_rate = Decimal(str(world.config.checkout_fee_rate))
+        contribution = plan.price - cost - (plan.price * fee_rate).quantize(Decimal(".01"))
+        pricing_feedback = {"pricing_feedback": {"initial_price": plan.price, "contribution_before_ads": contribution}}
         for day, action in sorted(campaign.decisions.items()):
             card = event_card(campaign, day, campaign.schedule[day])
             label = next(title for option, title, _ in card["options"] if option == action)
             choices.append({"day": day, "event": card["title"], "choice": label})
-    return {"id": key, "day": world.current_day, **report, "timeline": timeline, "decisions": campaign.decisions,
+    return {"id": key, "day": world.current_day, **report, **pricing_feedback, "timeline": timeline, "decisions": campaign.decisions,
             "pending": pending, "next_task": planned_day(plan, min(HORIZON, upcoming))[1],
             "decision_log": choices, "selected_pitch": world.config.strategy.listing.headline,
             "scenario_source": "deepseek_opening" if campaign.opening_cases else "engine"}
