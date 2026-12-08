@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=20";
+import {mountStore} from "./campaign-store.mjs?v=21";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -207,11 +207,11 @@ const bodies=[
 const figures=["head","core","tail"];
 const shelf=[-42,-4,34].map(x=>iso([x,14,42.7],counterProjection));
 const exchange=iso([0,38,27],counterProjection);
-const board={x:338,y:272,w:137,h:106,slope:.15};
+const board={x:338,y:244,w:137,h:156,slope:.15};
 const laptop={x:319,y:119,w:223,h:144,slope:.105};
 const frames={
   opening:[-415,-103,1120,630],shop:[12,-61,692,520],counter:[126,9,452,326],audience:[28,119,399,273],
-  price:[215,148,245,226],plan:[174,11,291,248],
+  price:[215,103,245,282],plan:[174,11,291,248],
   rival:[542,-59,637,477],attention:[51,-23,602,452],fatigue:[174,11,291,248]
 };
 const interior=new Set(["counter","plan","fatigue"]);
@@ -403,14 +403,14 @@ function laptopDrawing(){
 }
 function priceStand(){
   return `<g class="street-price" transform="translate(${board.x} ${board.y})">
-    <ellipse cx="9" cy="81" rx="75" ry="15" fill="#795d72" opacity=".13"/>
+    <ellipse cx="9" cy="109" rx="75" ry="15" fill="#795d72" opacity=".13"/>
     <g transform="matrix(1 ${board.slope} 0 1 0 0)" stroke="${ink}" stroke-width="1" stroke-linejoin="round">
-      <path d="M50-46l35 125-8 4L39-39z" fill="#a78573"/>
-      <path d="M-73 41l-3 39 8 2 5-39m123-2 6 37 9-.8-7-39" fill="#ae8b75"/>
-      <path d="M-77-61h153l7 5V57H-77z" fill="#a68876"/>
-      <rect x="-77" y="-61" width="154" height="117" rx="4" fill="#c9ab90"/>
-      <rect x="-69" y="-53" width="138" height="107" rx="2" fill="#263a30"/>
-      <path d="M-74-57h149M-72 54h145" stroke="#f2dabb" opacity=".8"/>
+      <path d="M50-67l35 174-8 4L39-60z" fill="#a78573"/>
+      <path d="M-73 69l-3 39 8 2 5-39m123-2 6 37 9-.8-7-39" fill="#ae8b75"/>
+      <path d="M-77-86h153l7 5V86H-77z" fill="#a68876"/>
+      <rect x="-77" y="-86" width="154" height="172" rx="4" fill="#c9ab90"/>
+      <rect x="-69" y="-78" width="138" height="156" rx="2" fill="#263a30"/>
+      <path d="M-74-82h149M-72 83h145" stroke="#f2dabb" opacity=".8"/>
     </g></g>`;
 }
 function selectedIndex(hud=latest){return Math.max(0,figures.indexOf(hud.segment));}
@@ -431,7 +431,7 @@ function shotFrame(shot,hud){
   if(shot==="audience")return narrow?[49,103,382,365]:frames.audience;
   if(shot==="shop"&&narrow)return [65,-24,550,486];
   if(shot==="counter"&&narrow)return [136,4,431,333];
-  if(shot==="price"&&narrow)return [238,157,205,237];
+  if(shot==="price"&&narrow)return [238,111,205,270];
   if((shot==="plan"||shot==="fatigue")&&narrow)return [171,2,296,270];
   return frames[shot]??frames.shop;
 }

@@ -193,12 +193,15 @@
     const at=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
     const marketLow=market?at(market.low):0, marketHigh=market?at(market.high):0;
     const scope="进货、履约和结账费 · 广告前";
-    return `<div class="chalk-price"><label for="price-slider">你的售价</label>
+    return `<header class="chalk-menu-head"><div class="chalk-menu-title" lang="en">Price Menu</div>
+        <strong>${safe(state.product.title)}</strong></header>
+      <div class="chalk-price-card"><div class="chalk-price"><label class="visually-hidden" for="price-slider">你的售价</label>
         <output id="price-value" for="price-slider">${price===null?"—":dollars(price)}</output></div>
       <div class="chalk-axis" style="--cost-at:${at(cost)}%;--market-from:${marketLow}%;--market-to:${marketHigh}%;--market-mid:${(marketLow+marketHigh)/2}%">
         <div class="chalk-limits"><span>${money(min,2)}</span><span>${money(max,2)}</span></div>
         <div class="chalk-rail">
           <div class="chalk-track" aria-hidden="true">${market?'<i class="chalk-band"></i>':""}${cost===null?"":'<i class="chalk-cost-tick"></i>'}</div>
+          ${market?'<i class="chalk-market-bracket" aria-hidden="true"></i>':""}
           <input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
             value="${price??((min+max)/2).toFixed(2)}" aria-describedby="chalk-notes" aria-valuetext="${price===null?"尚未选定":dollars(price)}">
         </div>
@@ -207,7 +210,7 @@
           ${market?`<div class="chalk-note chalk-market-label"><strong>${dollars(market.low)}–${dollars(market.high)}</strong> <small>市场价格带${market.source==="scenario"?" · 情景":""}</small></div>`:""}
           ${pricing?"":`<small class="chalk-status" role="status">${pricingError?"暂时无法读取定价参考":"正在读取定价参考…"}</small>`}
         </div>
-      </div>`;
+      </div></div>`;
   }
   function planStep(){
     const catalog=taskData??Object.values(taskDefaults);
