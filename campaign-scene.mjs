@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=14";
+import {mountStore} from "./campaign-store.mjs?v=15";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -445,8 +445,42 @@ function place(node,x,y){
   node.style.setProperty("--prop-x",x+"px");
   node.style.setProperty("--prop-y",y+"px");
 }
+const sceneText={
+  counter:"counter-options",audience:"scene-people",pitch:"scene-pitch",price:"scene-price",plan:"scene-memo",
+  rival:"scene-event-marker","buyer-event":"scene-event-marker"
+};
+let cameraFlight;
+const showProp=node=>Boolean(node&&(!node.hidden||node.hasAttribute("data-camera-outgoing")));
+function startCameraFlight(previous,next){
+  clearCameraFlight();
+  const incoming=el(sceneText[next]), previousText=el(sceneText[previous]);
+  const outgoing=previousText!==incoming&&previousText?.children.length&&!previousText.classList.contains("label-only")
+    ?previousText:null;
+  cameraFlight={outgoing,incoming,previous,progress:0};
+  frame.dataset.entering="";
+  if(outgoing)outgoing.dataset.cameraOutgoing="";
+  for(const node of [outgoing,incoming]){
+    if(node){node.dataset.cameraText="";node.inert=true;}
+  }
+  placeProps(0);
+}
+function clearCameraFlight(){
+  if(!cameraFlight)return;
+  for(const node of [cameraFlight.outgoing,cameraFlight.incoming]){
+    if(!node)continue;
+    delete node.dataset.cameraOutgoing;delete node.dataset.cameraText;
+    node.style.removeProperty("--camera-text-opacity");
+    node.style.removeProperty("--camera-prop-visible");
+    node.inert=false;
+  }
+  cameraFlight=null;
+}
+function textFade(progress,start,end){
+  const amount=Math.max(0,Math.min(1,(progress-start)/(end-start)));
+  return amount*amount*(3-2*amount);
+}
 function attach(node,coordinate,size){
-  if(!node||node.hidden)return;
+  if(!showProp(node))return;
   const point=project(coordinate);if(!point)return;
   place(node,node.id==="counter-refresh"?Math.min(point.rect.width-36,point.x):point.x,point.y);
   if(size){
@@ -456,7 +490,12 @@ function attach(node,coordinate,size){
   }
 }
 function attachPlane(node,area){
-  if(node.hidden)return;
+  if(!showProp(node))return;
+  if(cameraFlight){
+    const visible=area.facing>.24&&area.width>42&&area.height>32;
+    node.style.setProperty("--camera-prop-visible",visible?"1":"0");
+    if(!visible)return;
+  }
   const rect=frame.getBoundingClientRect(),bounds=root.getBoundingClientRect();
   place(node,area.x+bounds.left-rect.left,area.y+bounds.top-rect.top);
   node.style.setProperty("--plane-width",area.width+"px");
@@ -464,7 +503,7 @@ function attachPlane(node,area){
   node.style.setProperty("--plane-tilt",area.tilt+"rad");
 }
 function placePeople(model=null){
-  if(el("scene-people").hidden)return;
+  if(!showProp(el("scene-people")))return;
   el("persona-targets").querySelectorAll(".buyer-point img").forEach((img,i)=>{
     if(model){
       const rendered=model.portrait(i);
@@ -543,27 +582,29 @@ function placeStoreProps(){
     place(refresh,frameBounds.width-(narrow?48:70),narrow?103:126);
   }
 }
-function placeProps(counterFade=0){
+function placeProps(progress){
   if(!svg)return;
-  if(frame.hasAttribute("data-counter-exit")&&shopModel){
-    frame.style.setProperty("--counter-label-opacity",1-(typeof counterFade==="number"?counterFade:0));
-    placeStoreProps();return;
+  if(cameraFlight){
+    if(typeof progress==="number")cameraFlight.progress=progress;
+    const {outgoing,incoming,progress:beat}=cameraFlight;
+    outgoing?.style.setProperty("--camera-text-opacity",1-textFade(beat,.06,.54));
+    incoming?.style.setProperty("--camera-text-opacity",textFade(beat,.48,.92));
   }
-  if(frame.hasAttribute("data-entering"))return;
   if(camera==="opening")return;
   if(shopModel&&root.hasAttribute("data-live-store")&&!root.hasAttribute("data-handoff")){
-    if(camera==="counter")placeStoreProps();
-    if(camera==="audience")placePeople(shopModel);
-    if(camera==="price")attachPlane(el("scene-price"),shopModel.priceBounds());
-    if(camera==="plan")attachPlane(el("scene-memo"),shopModel.memoBounds());
+    if(showProp(el("counter-options")))placeStoreProps();
+    if(showProp(el("scene-people")))placePeople(shopModel);
+    if(showProp(el("scene-price")))attachPlane(el("scene-price"),shopModel.priceBounds());
+    if(showProp(el("scene-memo")))attachPlane(el("scene-memo"),shopModel.memoBounds());
     const eventMarker=el("scene-event-marker");
-    if(!eventMarker.hidden){
-      const [x,y]=shopModel.eventPoint(camera);
+    if(showProp(eventMarker)){
+      const shot=eventMarker===cameraFlight?.outgoing?cameraFlight.previous:camera;
+      const [x,y]=shopModel.eventPoint(shot);
       const rect=frame.getBoundingClientRect(),bounds=root.getBoundingClientRect();
       place(eventMarker,Math.max(68,Math.min(bounds.width-68,x))+bounds.left-rect.left,
         Math.max(92,y)+bounds.top-rect.top);
     }
-    if(camera==="pitch"){
+    if(showProp(el("scene-pitch"))){
       const [handX,handY]=shopModel.gripOnScreen(), rect=frame.getBoundingClientRect(), bounds=root.getBoundingClientRect();
       const x=handX+bounds.left-rect.left,y=handY+bounds.top-rect.top;
       const narrow=rect.width<680;
@@ -599,6 +640,7 @@ function clearResumeFade(){
   delete root.dataset.liveStore;
 }
 function finishStoreEntry(shot){
+  clearCameraFlight();
   delete frame.dataset.entering;
   showCamera(shot);
   frame.toggleAttribute("data-look-around",Boolean(latest.running));
@@ -617,7 +659,7 @@ function finishStoreEntry(shot){
 function useStore(next,previous){
   if(shopModel&&latest.running){
     root.dataset.liveStore="";
-    frame.dataset.entering="";
+    startCameraFlight(previous,next);
     delete frame.dataset.lookAround;
     shopModel.moveRun(next,previous,motion.matches);
     return true;
@@ -627,21 +669,21 @@ function useStore(next,previous){
   if(resumeFade)clearResumeFade();
   root.dataset.liveStore="";
   if(previous==="opening"&&next!=="opening"){
-    frame.dataset.entering="";
+    startCameraFlight(previous,next);
     if(["counter","plan","fatigue"].includes(next))shopModel.start(motion.matches,next);
     else shopModel.approach(motion.matches,next);
   }else if(previous==="counter"&&next==="audience"){
-    frame.dataset.entering="";
     frame.dataset.counterExit="";
+    startCameraFlight(previous,next);
     shopModel.exit(motion.matches);
   }else if(previous==="audience"&&next==="pitch"||previous==="pitch"&&next==="audience"){
-    frame.dataset.entering="";
+    startCameraFlight(previous,next);
     shopModel.moveToPitch(motion.matches,next==="pitch");
   }else if(previous==="pitch"&&next==="price"||previous==="price"&&next==="pitch"){
-    frame.dataset.entering="";
+    startCameraFlight(previous,next);
     shopModel.moveToPrice(motion.matches,next==="price");
   }else if(previous==="price"&&next==="plan"||previous==="plan"&&next==="price"){
-    frame.dataset.entering="";
+    startCameraFlight(previous,next);
     shopModel.moveToPlan(motion.matches,next==="plan");
   }else if(next==="opening"){
     showCamera(next);
@@ -676,6 +718,7 @@ function moveCamera(next,hud){
   if(useStore(next,previous)){setView(destination);return;}
   if(previous==="counter"&&next==="audience")clearCounterLabels();
   if(shopModel&&root.hasAttribute("data-live-store")){
+    clearCameraFlight();
     clearResumeFade();
     delete frame.dataset.entering;
   }
@@ -696,7 +739,6 @@ function moveCamera(next,hud){
 }
 function clearCounterLabels(){
   delete frame.dataset.counterExit;
-  frame.style.removeProperty("--counter-label-opacity");
   window.dispatchEvent(new Event("campaign:counter-clear"));
 }
 function show(){

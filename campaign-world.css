@@ -341,11 +341,13 @@ body{--header-height:55px;background:#f4eff4}
 @keyframes neon-tint{to{filter:drop-shadow(0 0 .65px #762b22) drop-shadow(0 0 4px #ffaf53)}}
 @media(prefers-reduced-motion:reduce){.neon-letters{animation:none}}
 #world-scene .live-store {position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none}
-.arena-frame[data-entering] :is(#counter-options,#scene-people,#scene-pitch,#scene-price,#scene-memo,#scene-event-marker,#run-result,#finish-celebration) {visibility:hidden}
-.arena-frame[data-counter-exit] #counter-options{visibility:visible;opacity:var(--counter-label-opacity,1)}
-.arena-frame[data-counter-exit] #counter-options :is(button,a){pointer-events:none}
+.arena-frame [data-camera-text]{opacity:calc(var(--camera-text-opacity,0) * var(--camera-prop-visible,1));pointer-events:none}
+.arena-frame :is(#counter-options,#scene-people,#scene-pitch)[data-camera-outgoing][hidden]{display:block!important}
+.arena-frame #scene-price[data-camera-outgoing][hidden]{display:flex!important}
+.arena-frame :is(#scene-memo,#scene-event-marker)[data-camera-outgoing][hidden]{display:grid!important}
+.arena-frame [data-camera-text] :is(button,a,input,summary){pointer-events:none}
 .arena-frame[data-counter-exit] #counter-options :is(.counter-source,#counter-refresh){opacity:0;transition:opacity .24s var(--ease)}
-.world .game:has(.arena-frame[data-entering]) > .console{visibility:hidden}
+.world .game:has(.arena-frame[data-entering]) > .console{pointer-events:none}
 .world .game.preparing #scene-controls {transition:opacity 160ms var(--ease)}
 .arena-frame[data-entering] + #scene-controls{pointer-events:none}
 #world-scene[data-camera=counter] {background:var(--scene-background)}
@@ -428,6 +430,7 @@ body{--header-height:55px;background:#f4eff4}
 .world .console .event h3{font-size:clamp(20px,2.5vw,32px)}
 #counter-options,#scene-people,#persona-targets,#persona-hit-targets,#persona-labels,#people-wires{position:absolute;inset:0;pointer-events:none;z-index:2}
 #counter-options{transition:opacity .21s var(--ease),filter .21s var(--ease)}
+#counter-options[data-camera-text]{transition:none}
 #counter-options.defocused{filter:blur(3px);opacity:.45}
 #counter-options button,#scene-people button,#buyer-distribution{pointer-events:auto}
 .counter-source {
