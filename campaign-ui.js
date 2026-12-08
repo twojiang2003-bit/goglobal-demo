@@ -96,8 +96,11 @@
     const endpoint=path.split("?",1)[0];
     const timeout=["/status","/products","/runs"].includes(endpoint)?95000:endpoint==="/leaderboard"?70000:30000;
     const options={signal:AbortSignal.timeout(timeout)};
+    const publicRank=fromFile&&endpoint==="/leaderboard";
+    if(publicRank)options.credentials="omit";
     if(body!==undefined)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
-    const res=await fetch("/v1/training"+path,options);
+    const url=(publicRank?new URL(publishedPlay).origin:"")+"/v1/training"+path;
+    const res=await fetch(url,options);
     if(!res.ok){
       const error=new Error(res.status===503?"服务暂时无法连接":"本次操作没有完成");
       error.status=res.status;
@@ -1060,7 +1063,14 @@
     planDrag=null;
   });
   memo.addEventListener("pointercancel",()=>{planDrag=null;});
-  if(fromFile){$(".nav .brand").href=publishedPlay;render();}
-  else{render();void boot();void fetchRanking();}
+  if(fromFile)$(".nav .brand").href=publishedPlay;
+  render();
+  // Browsers block module imports from file URLs. The local bundle uses the same scene source.
+  const scene=document.createElement("script");
+  if(!fromFile)scene.type="module";
+  scene.src=fromFile?"./campaign-local-preview.js":"./campaign-scene.mjs?v=33";
+  document.head.append(scene);
+  void fetchRanking();
+  if(!fromFile)void boot();
   if(authNotes[authResult])showAccountNote(authNotes[authResult]);
 })();

@@ -1574,7 +1574,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
 
     @app.get("/v1/training/leaderboard")
     def leaderboard():
-        return ranking_snapshot(int(monotonic() / 20))
+        return JSONResponse(ranking_snapshot(int(monotonic() / 20)), headers={"Access-Control-Allow-Origin": "*"})
 
     @app.post("/v1/training/model-brief")
     def figure_brief(plan: Plan, ai: bool=False):
