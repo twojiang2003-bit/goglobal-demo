@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=15";
+import {mountStore} from "./campaign-store.mjs?v=16";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -206,7 +206,7 @@ const bodies=[
 ];
 const figures=["head","core","tail"];
 const shelf=[-42,-4,34].map(x=>iso([x,14,42.7],counterProjection));
-const exchange=iso([65,28,42.7],counterProjection);
+const exchange=iso([0,38,27],counterProjection);
 const board={x:338,y:272,w:137,h:106,slope:.15};
 const laptop={x:319,y:119,w:223,h:144,slope:.105};
 const frames={
@@ -578,8 +578,8 @@ function placeStoreProps(){
   });
   const refresh=el("counter-refresh");
   if(refresh){
-    const narrow=frameBounds.width<680;
-    place(refresh,frameBounds.width-(narrow?48:70),narrow?103:126);
+    const [x,y]=shopModel.counterActions();
+    place(refresh,x+offsetX,y+offsetY);
   }
 }
 function placeProps(progress){
@@ -605,11 +605,12 @@ function placeProps(progress){
         Math.max(92,y)+bounds.top-rect.top);
     }
     if(showProp(el("scene-pitch"))){
-      const [handX,handY]=shopModel.gripOnScreen(), rect=frame.getBoundingClientRect(), bounds=root.getBoundingClientRect();
+      const pitch=el("scene-pitch");
+      const [handX,handY,handBottom]=shopModel.gripOnScreen(), rect=frame.getBoundingClientRect(), bounds=root.getBoundingClientRect();
       const x=handX+bounds.left-rect.left,y=handY+bounds.top-rect.top;
       const narrow=rect.width<680;
-      place(el("scene-pitch"),narrow?rect.width*.5:Math.min(rect.width-248,x+rect.width*.23),
-        narrow?Math.min(rect.height-110,Math.max(y+116,rect.height*.68)):y);
+      place(pitch,narrow?rect.width*.5:Math.min(rect.width-248,x+rect.width*.23),
+        narrow?Math.max(10,Math.min(rect.height-pitch.offsetHeight-10,handBottom+bounds.top-rect.top+12)):y);
     }
     return;
   }

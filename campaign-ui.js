@@ -161,12 +161,6 @@
     state.persona=id;pricing=null;pricingVersion++;
     save();score();
   }
-  function cyclePersona(step){
-    if(!personas.length)return;
-    const index=personas.findIndex(row=>row.id===state.persona);
-    const next=(index+step+personas.length)%personas.length;
-    choosePersona(personas[next].id);
-  }
   function pitchOptions(){
     return (state.pitchBrief?.part_labels??[]).map((text,i)=>
       text?choice("pitch",i,safe(text),"tile",i===state.pitch&&!state.wording.trim()):"").join("");
@@ -174,7 +168,7 @@
   function pitchSource(){
     if(!state.pitchBrief)return "正在整理卖点…";
     if(!state.pitchBrief.part_labels.some(Boolean))return "还缺少商品特点，可以直接写下你的卖点";
-    return state.pitchBrief.source==="deepseek"?"DeepSeek · 基于商品资料":"来自商品资料";
+    return "";
   }
   function pitchStep(){
     return `<div class="story">${pitchOptions()}</div>
@@ -185,23 +179,25 @@
   const contributionMoney=value=>(Number(value)>0?"+":"")+dollars(value);
 
   function priceScale(){
-    const base=Number(state.product?.unit_cost||0)+Number(state.product?.fulfillment||0);
+    const base=Number(pricing?.cost.total??(Number(state.product?.unit_cost||0)+Number(state.product?.fulfillment||0)));
     const low=Number(pricing?.competitors.low||0), high=Number(pricing?.competitors.high||0);
-    return [Math.max(1,Math.min(Math.floor((low||base||2)*.55),state.price??5000)),
+    return [Math.max(1,Math.min(Math.floor((low||base||2)*.55),Math.floor(base),state.price??5000)),
       Math.min(5000,Math.max(16,Math.ceil(base*2.5),Math.ceil(high*1.45),state.price??1))];
+  }
+  function priceMarks(min,max){
+    const own=pricing?.cost.total??Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0);
+    const peer=pricing?.competitors;
+    const spot=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
+    return `<div class="price-mark cost" style="--from:${spot(own)}%;--to:${spot(own)}%"><i aria-hidden="true"></i><span>成本 ${dollars(own)}</span></div>
+      ${peer?`<div class="price-mark peers" style="--from:${spot(peer.low)}%;--to:${spot(peer.high)}%"><i aria-hidden="true"></i>
+        <span>示例竞品 ${money(peer.low,2)}–${money(peer.high,2).replace("$","")}</span></div>`:pricingError?'<small>竞品价暂不可用</small>':""}`;
   }
   function priceStep(){
     const [min,max]=priceScale(), price=state.price;
-    const cost=pricing?.cost.total??Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0);
-    const peer=pricing?.competitors, buyer=pricing?.buyer??persona();
+    const buyer=pricing?.buyer??persona();
     const benefit=state.wording.trim()||state.pitchBrief?.part_labels[state.pitch]||state.replayPitchCopy||buyer?.need||"";
-    const range=peer?`${money(peer.low,2)}–${money(peer.high,2).replace("$","")}`:pricingError?"暂不可用":"…";
     return `<div class="pricing-product"><strong>${safe(state.product.title)}</strong>
       ${choice("pricing-help",undefined,"定价依据","pricing-help")}</div>
-      <div class="pricing-evidence">
-        <div><span class="evidence-title">单件成本</span><strong>${dollars(cost)}</strong></div>
-        <div><span class="evidence-title">示例竞品价</span><strong title="${range}">${range}</strong></div>
-      </div>
       <div class="buyer-value"><strong>${safe(buyer?.label??"目标客群")}</strong>
         <small title="${safe(benefit)}">${safe(benefit)}</small></div>
       <div class="pricing-control"><label class="pricing-amount"><span>你的售价</span><span class="price-value">$ <input id="number-price" type="number" min="1" max="5000" step=".01"
@@ -209,6 +205,7 @@
         <div class="price-scale"><input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
           value="${price??(min+max)/2}" aria-label="拖动选择售价（美元）">
           <div class="price-scale-labels"><span id="price-scale-min">${money(min,2)}</span><span id="price-scale-max">${money(max,2)}</span></div>
+          <div id="price-marks">${priceMarks(min,max)}</div>
         </div>
       </div>
       <div class="pricing-result">
@@ -217,15 +214,14 @@
       </div>`;
   }
   function pricingHelpMarkup(){
-    const cost=pricing?.cost, buyer=pricing?.buyer??persona();
+    const cost=pricing?.cost;
     const figures=cost?[
-      ["采购",dollars(cost.unit)],["履约",dollars(cost.fulfillment)],
-      ["结账费率",`${Math.round(Number(cost.fee_rate)*10000)/100}%`],
-      ["广告前盈亏线",dollars(Math.ceil(Number(cost.total)*100/(1-Number(cost.fee_rate)))/100)],
+      ["每件进货",dollars(cost.unit)],["每件打包和配送",dollars(cost.fulfillment)],
+      ["成交后按售价扣费",`${Math.round(Number(cost.fee_rate)*10000)/100}%`],
+      ["不算广告的保本价",dollars(Math.ceil(Number(cost.total)*100/(1-Number(cost.fee_rate)))/100)],
     ]:[];
     return `<dl class="pricing-help-costs">${figures.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      ${buyer?.price_attitude?`<p class="price-trial-lesson">${safe(buyer.price_attitude)}</p>`:""}
-      <p class="price-trial-conditions">竞品价为本局示例。每单贡献已扣采购、履约和结账费。试卖两个价格，看看订单和总贡献怎么变。</p>`;
+      <p class="price-trial-conditions">每卖一件，售价扣掉进货、配送和按比例收取的费用，剩下的是每单贡献。保本价是每单贡献刚好约为零的售价，广告费另外算。</p>`;
   }
   function updatePrice(){
     const margin=el("unit-margin"), position=el("price-position"), price=state.price;
@@ -326,11 +322,9 @@
         `data-person-index="${i}" tabindex="-1" aria-label="选择${safe(row.label)}"`)).join("");
       const bar=el("persona-targets");
       bar.hidden=!personas.length;
-      bar.innerHTML=personas.length?choice("persona-cycle",-1,draw("back"),"persona-arrow",undefined,'aria-label="上一位客群"')
-        + personas.map(row=>choice("persona",row.id,
+      bar.innerHTML=personas.map(row=>choice("persona",row.id,
           `<img src="./vendor/open-peeps/${appearance(row)}.svg" alt="" width="41" height="41">`,
-          "buyer-point",row.id===state.persona,`aria-label="${safe(row.label)}"`)).join("")
-        + choice("persona-cycle",1,draw("arrow"),"persona-arrow",undefined,'aria-label="下一位客群"'):"";
+          "buyer-point",row.id===state.persona,`aria-label="${safe(row.label)}"`)).join("");
       if(!el("buyer-distribution"))people.insertAdjacentHTML("beforeend",buyerStep());
     }
     if(i===2)pitchNode.innerHTML=pitchStep()+'<small id="pitch-source" role="status">'+safe(pitchSource())+'</small>';
@@ -356,10 +350,10 @@
       shelf.dataset.items=fingerprint;
       const trend=state.deck[0]?.trend;
       const url=trend?.window_days===1?"https://deviantly.ai/trending/products/today":"https://deviantly.ai/trending/products";
-      const source=trend?`<a class="counter-source" href="${url}" target="_blank" rel="noopener noreferrer" title="来源：Deviantly Track，按统计窗口内追踪销量排名">
-        美区 ${trend.window_days===1?"日榜":"热榜"} · ${safe(trend.data_to.slice(5,10).replace("-","/"))}</a>`:"";
+      const source=trend?`<a class="counter-source" href="${url}" target="_blank" rel="noopener noreferrer"
+        title="查看美国 TikTok Shop 商品榜单。来源按其追踪到的销量变化排序。">美国热榜来源 ↗</a>`:"";
       shelf.innerHTML=open?state.deck.map((item,i)=>choice("sample",item.id,`<b>${safe(item.title)}</b>`,"counter-option",false,
-        `data-slot-index="${i}" title="${safe(item.trend?.name??item.title)}"`)).join("")
+        `data-slot-index="${i}" title="${safe(item.title)}"`)).join("")
         +source+`<div id="counter-refresh">${choice("shuffle",undefined,draw("cycle")+" 换一批","",undefined,disabled())}${choice("custom",undefined,"自定义","custom-product")}</div>`:"";
     }
     shelf.classList.toggle("defocused",shuffling);
@@ -855,7 +849,8 @@
   async function loadGame(){
     problem="";
     try{
-      const [server,deck]=await Promise.all([api("/status"),state.deck.length&&(state.product||state.runId)?state.deck:api("/products")]);
+      const hasChineseDeck=state.deck.length&&state.deck.every(item=>!item.trend||!/[A-Za-z]/.test(item.title));
+      const [server,deck]=await Promise.all([api("/status"),hasChineseDeck&&(state.product||state.runId)?state.deck:api("/products")]);
       status=server;state.deck=deck;
       if(state.product)await loadSegments(false);
       if(state.runId){
@@ -901,7 +896,6 @@
       case "go":void enter(Number(value));break;
       case "next":if(state.view===3)void testPrice();else void enter(state.view===1&&!personas.length?1:state.view+1);break;
       case "persona":choosePersona(value);break;
-      case "persona-cycle":cyclePersona(Number(value));break;
       case "pitch":
         state.pitch=Number(value);state.wording="";pricing=null;pricingVersion++;
         for(const node of el("scene-pitch").querySelectorAll("[data-action=pitch]"))node.setAttribute("aria-pressed",String(node.dataset.value===value));
@@ -971,6 +965,7 @@
         slider.min=min;slider.max=max;slider.value=state.price??(min+max)/2;
         el("price-scale-min").textContent=money(min,2);
         el("price-scale-max").textContent=money(max,2);
+        el("price-marks").innerHTML=priceMarks(min,max);
       }
       updatePrice();
       panel.querySelector('[data-action="next"]').disabled=!state.price||state.price<1||state.price>5000||!el("number-price").validity.valid;
@@ -982,12 +977,6 @@
         node.setAttribute("aria-pressed",String(!state.wording.trim()&&Number(node.dataset.value)===state.pitch));
       }
     }
-  });
-  el("persona-targets").addEventListener("keydown",event=>{
-    if(event.key!=="ArrowLeft"&&event.key!=="ArrowRight")return;
-    event.preventDefault();
-    cyclePersona(event.key==="ArrowLeft"?-1:1);
-    el("persona-targets").querySelector('.buyer-point[aria-pressed="true"]')?.focus({preventScroll:true});
   });
   const memo=el("scene-memo");
   memo.addEventListener("dragstart",event=>{

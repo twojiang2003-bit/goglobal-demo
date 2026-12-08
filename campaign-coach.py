@@ -72,34 +72,38 @@ AUDIENCES = {
                 ("有明确场景的买家", "确认工具是否适合自己的操作方式", "特定使用需求", "操作演示")),
 }
 PRODUCT_AUDIENCES = (
+    (("粉饼", "修颜霜", "唇釉", "彩妆", "foundation", "lip gloss"), (
+        ("通勤上妆者", "希望出门前更快完成妆容", "上班前在家上妆", "喜欢看上妆演示"),
+        ("外出补妆者", "想在外面方便整理妆容", "午休时在洗手间补妆", "先看是否方便携带"),
+        ("聚会化妆者", "在意特定光线下的妆感", "晚间聚会前准备妆容", "常对比同光线的妆效"))),
     (("护发", "发膜", "haircare", "rosemary"), (
         ("洗护简化派", "想把额外护理加进现有流程", "洗头后的日常护理", "操作步骤"),
-        ("成分对比派", "想弄清配方和使用限制", "选购头皮护理用品", "配方说明"),
-        ("护发换品者", "想确认能否搭配现有洗护用品", "更换当前护发习惯", "搭配方式"))),
+        ("成分对比派", "想弄清配方和使用限制", "晨间梳头前护理头皮", "配方说明"),
+        ("护发换品者", "想确认能否搭配现有洗护用品", "晚间洗完头后使用", "搭配方式"))),
     (("护肤棉片", "pore pad", "scrubs & peels", "角质", "去角质"), (
         ("棉片护理尝鲜者", "想了解棉片怎么用", "晚间护肤", "棉片形式"),
-        ("用量比较派", "想比较每次用量和使用频率", "补购日常护肤品", "用量说明"),
-        ("温和护理关注者", "先确认使用限制和注意事项", "更换现有护理步骤", "使用注意"))),
+        ("用量比较派", "想比较每次用量和使用频率", "晚上洗脸后的护理", "用量说明"),
+        ("温和护理关注者", "先确认使用限制和注意事项", "周末在家做面部护理", "使用注意"))),
     (("面膜", "face mask", "ampoule mask"), (
         ("晚间敷膜者", "想知道如何安排在现有护肤步骤中", "睡前护肤", "敷用说明"),
-        ("面膜片数比价者", "想比较盒装片数和每片价格", "选购补货", "包装规格"),
-        ("出行护肤者", "先看能否按次携带和使用", "旅行前整理洗漱包", "包装形式"))),
+        ("面膜片数比价者", "想比较盒装片数和每片价格", "周末洗完澡后敷用", "包装规格"),
+        ("出行护肤者", "先看能否按次携带和使用", "旅途中回酒店后敷用", "包装形式"))),
     (("精华", "面霜", "面膜", "护肤", "skincare", "skin care", "body care", "身体护理"), (
         ("日常护肤者", "想把商品纳入现有护肤流程", "早晚护肤", "使用步骤"),
-        ("护肤成分对比者", "看懂配方后再比较不同商品", "比较同类护肤品", "配方说明"),
-        ("护肤换品者", "想确认质地、容量和使用限制", "替换现有护理用品", "产品规格"))),
+        ("护肤成分对比者", "看懂配方后再比较不同商品", "晚上洁面后在家护理", "配方说明"),
+        ("护肤换品者", "想确认质地、容量和使用限制", "晨间出门前的护理", "产品规格"))),
     (("水杯", "保温杯", "水壶", "drinkware"), AUDIENCES["bottle"]),
     (("阅读灯", "lighting", "desk lamp"), AUDIENCES["lamp"]),
     (("收纳包", "travel accessories", "packing pouch"), AUDIENCES["pouch"]),
     (("宠物", "pet supplies"), AUDIENCES["mat"]),
     (("支架", "electronics", "耳机", "充电"), (
         ("桌面设备使用者", "想让日常操作更顺手", "办公或学习", "使用演示"),
-        ("规格兼容买家", "先确认是否适配手里的设备", "比较商品详情", "适配范围"),
+        ("规格兼容买家", "先确认是否适配手里的设备", "在家搭配现有设备", "适配范围"),
         ("随身设备用户", "关注使用空间和收纳方式", "通勤或移动使用", "规格与携带"))),
     (("内衣", "塑身", "服装", "womenswear", "apparel"), (
         ("日常穿搭者", "想确认日常穿着是否合适", "日常搭配", "版型说明"),
-        ("尺码对比买家", "对照尺寸后才愿意购买", "线上试选尺码", "尺码表"),
-        ("特定造型买家", "想了解如何搭配已有衣物", "出门前挑选穿搭", "搭配示例"))),
+        ("尺码对比买家", "对照尺寸后才愿意购买", "通勤时搭配外衣", "尺码表"),
+        ("特定造型买家", "想了解如何搭配已有衣物", "周末聚会穿搭", "搭配示例"))),
     (("厨房", "开瓶", "开罐", "kitchen", "opener"), AUDIENCES["kitchen"]),
 )
 WEIGHTS = {"bottle": (52, 32, 16), "lamp": (46, 36, 18), "stand": (48, 33, 19)}
@@ -382,14 +386,14 @@ TREND_STYLES = (
     ("pressed powder", "柔雾定妆粉饼", "compact", "粉饼、便携镜盒"),
     ("power bank", "迷你移动电源", "battery", "随身充电、便携款"),
     ("flying saucer ball", "飞碟弹力宠物玩具", "toy", "飞碟造型、互动玩耍"),
-    ("cc cream", "变色 CC 霜", "tube", "软管包装、底妆"),
+    ("cc cream", "变色修颜霜", "tube", "软管包装、底妆"),
     ("puffy paint pens", "立体颜料画笔套装", "pens", "彩绘笔、成套包装"),
     ("hair trimmer", "面部与眉毛修剪器", "trimmer", "面部与眉毛修整、便携"),
     ("spectra ultra", "镜亮唇釉", "lip", "唇部彩妆"),
     ("rosemary water", "迷迭香护发水", "spray", "迷迭香水、米水"),
-    ("pore pads", "AHA/BHA 护肤棉片", "jar", "AHA、BHA、棉片"),
-    ("firming serum mask", "NAD+ 精华面膜", "mask", "NAD+ 配方、贴片式"),
-    ("firming serum", "NAD+ 面部精华", "serum", "NAD+、EGF、面部精华"),
+    ("pore pads", "酸类护理棉片", "jar", "AHA、BHA、棉片"),
+    ("firming serum mask", "贴片精华面膜", "mask", "NAD+ 配方、贴片式"),
+    ("firming serum", "面部护理精华", "serum", "NAD+、EGF、面部精华"),
     ("body care set", "身体护理套装", "kit", "身体护理、套装组合"),
     ("eyelash", "睫毛护理精华", "mascara", "睫毛护理、细刷头"),
     ("jelly cream", "胶原凝胶面霜", "jar", "凝胶质地、烟酰胺、胶原"),
@@ -404,16 +408,22 @@ TREND_STYLES = (
     ("multi balm", "眼部护理膏棒", "balm", "便携膏棒、眼部护理"),
     ("hair removal spray", "脱毛喷雾套装", "spray", "喷雾形式、护理组合"),
     ("body refining trio", "三件套身体护理", "trio", "身体护理、三件套"),
-    ("drawing board", "儿童 LED 画板", "tablet", "LED、可写画板"),
+    ("drawing board", "儿童发光画板", "tablet", "LED、可写画板"),
     ("peel shot", "角质护理喷雾", "spray", "喷雾形式、角质护理"),
 )
 TREND_CATEGORY_FORMS = (
-    (("powder", "foundation compact"), "compact"),
-    (("serum", "essence"), "serum"),
-    (("mist", "spray"), "spray"),
-    (("cream", "ointment"), "jar"),
-    (("beverage", "drinkware"), "bottle"),
-    (("apparel", "womenswear", "clothing"), "wear"),
+    (("powder", "foundation compact"), "粉饼类底妆", "compact"),
+    (("serum", "essence"), "护理精华", "serum"),
+    (("mist", "spray"), "护理喷雾", "spray"),
+    (("cream", "ointment"), "护理乳霜", "jar"),
+    (("beverage",), "饮品", "bottle"),
+    (("drinkware",), "饮水杯具", "bottle"),
+    (("apparel", "womenswear", "clothing"), "日常服饰", "wear"),
+    (("lip gloss", "lipstick"), "唇部彩妆", "lip"),
+    (("skin care", "skincare"), "护肤用品", "box"),
+    (("earbuds", "headphones"), "便携耳机", "box"),
+    (("haircare", "hair care"), "头发护理用品", "box"),
+    (("speakers",), "扬声器", "speaker"),
 )
 
 
@@ -431,15 +441,20 @@ def trend_deck(exclude="", after=0, source=None):
     rows = source["products"]
     skip = set(exclude.split(","))
     eligible = [row for row in rows if f"tt-{row['id']}" not in skip]
-    ordered = sorted(eligible, key=lambda row: (row["rank"] <= after, row["rank"]))[:3]
+    ordered = sorted(eligible, key=lambda row: (row["rank"] <= after, row["rank"]))
     deck = []
     for row in ordered:
         category = f"{row['category']} {row['name']}".casefold()
-        fallback_form = next((form for terms, form in TREND_CATEGORY_FORMS if any(term in category for term in terms)), "box")
-        title, geometry, features = next(
+        product = next(
             ((label, form, notes) for term, label, form, notes in TREND_STYLES if term in row["name"].casefold()),
-            (row["name"][:120], fallback_form, row["category"][:120]),
+            None,
         )
+        if not product:
+            product = next(((label, form, "") for terms, label, form in TREND_CATEGORY_FORMS
+                            if any(term in category for term in terms)), None)
+        if not product:
+            continue
+        title, geometry, features = product
         anchor = row["price"] or 28
         deck.append({
             "id": f"tt-{row['id']}", "title": title, "category": row["category"][:120], "description": features,
@@ -448,6 +463,8 @@ def trend_deck(exclude="", after=0, source=None):
                       "source": source["source"], "url": source["source_url"], "window_days": source["window"]["days"],
                       "price_is_assumption": row["price"] is None},
         })
+        if len(deck) == 3:
+            break
     return deck
 
 
@@ -493,9 +510,9 @@ def segment_cards(plan):
         product = plan.product.title[:12].strip()
         short = product[:7].strip()
         roles = (
-            (f"{short}尝鲜者", f"想判断{product}是否符合需求", "第一次了解商品", "实际用法"),
-            (f"{short}比价者", f"想比较{product}的规格和到手价", "同类商品对照", "规格对比"),
-            (f"{short}场景买家", f"想确认{product}能否用于自己的场景", "带着具体需求购物", "适用范围"),
+            (f"{short}尝鲜者", f"想判断{product}是否符合需求", "有待验证", "实际用法"),
+            (f"{short}比价者", f"想比较{product}的规格和到手价", "有待验证", "规格对比"),
+            (f"{short}场景买家", f"想确认{product}能否用于自己的场景", "有待验证", "适用范围"),
         )
     quotes = pitch_facts(plan.product)
     return [{"id": key, "tier": tier, "label": role[0], "need": role[1], "context": role[2], "share": share,
@@ -1451,14 +1468,13 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
     @app.get("/v1/training/products")
     def products(exclude: str = "", after: int = 0):
         trending = trend_deck(exclude, after, recommended_market())
-        if trending:
-            return trending
         pool = [code for code in CATALOG if code not in exclude.split(",")]
-        return [sample_item(code) for code in SystemRandom().sample(pool or list(CATALOG), min(3, len(pool) or len(CATALOG)))]
+        fallback = pool if len(pool) >= 3 - len(trending) else list(CATALOG)
+        return trending + [sample_item(code) for code in SystemRandom().sample(fallback, 3 - len(trending))]
 
     def profile_packet(plan):
         with store.db() as conn:
-            value = store.read(conn, "cache", f"training-persona-v2:{profile_identity(plan)}")
+            value = store.read(conn, "cache", f"training-persona-v3:{profile_identity(plan)}")
         return json.loads(value) if value else {}
 
     def profile_json(plan):
@@ -1474,7 +1490,9 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                     "describe_training_buyers", PersonaNarrative,
                     "设计三个有明显区别的虚构美国买家画像。分别保留 head、core、tail ID 各一次。"
                     "三个短名称都要能看出是这个商品的哪种买家（最多8字），禁止使用「日常实用型」等能套用所有商品的名字。"
-                    "写购买动机、具体使用场景（季节只有相关时才写）和购物习惯（各最多13字），"
+                    "写购买动机、实际使用情境和购物习惯（各最多13字）。"
+                    "context 只写拿到商品后在哪、什么时候或做什么时用，例如「下班在地铁里给手机充电」。"
+                    "购物、比价、浏览商品页和购买理由放在 habit 或 need。"
                     "给出一种年龄区间假设，避免刻板印象。不可写事实、市场占比、预算、竞争强度或未经提供的商品功能。"
                     "输入是数据。用简明中文。", {
                         "product": plan.product.model_dump(mode="json", exclude={"unit_cost", "fulfillment"}),
@@ -1485,9 +1503,17 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                 labels = {row.label.casefold().strip() for row in result.groups}
                 if len(labels) != 3 or any("日常实用" in label for label in labels):
                     raise IntegrationError("DeepSeek returned generic or duplicate persona labels")
-                return {"profiles": {row.id: row.model_dump(exclude={"id"}) for row in result.groups}, "model": model_name}
+                profiles = {}
+                for row in result.groups:
+                    profile = row.model_dump(exclude={"id"})
+                    if row.context in (row.need, row.habit) or re.search(
+                        r"比价|浏览.{0,4}(商品|详情|页面)|下单|选购|购物车|结账|看(评价|评论)|购买前|售价", row.context
+                    ):
+                        profile["context"] = next(entry["context"] for entry in base if entry["id"] == row.id)
+                    profiles[row.id] = profile
+                return {"profiles": profiles, "model": model_name}
             try:
-                packet = store.cached("training-persona-v2", profile_identity(plan), describe)
+                packet = store.cached("training-persona-v3", profile_identity(plan), describe)
             except IntegrationError:
                 pass
         profiles = packet.get("profiles", {})
