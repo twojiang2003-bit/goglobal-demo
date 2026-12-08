@@ -358,7 +358,7 @@ body{--header-height:55px;background:#f4eff4}
   position:absolute;z-index:4;left:var(--prop-x);top:var(--prop-y);width:var(--plane-width);height:var(--plane-height);
   transform:translate(-50%,-50%) skewY(var(--plane-tilt,0rad));box-sizing:border-box;
 }
-#ranking-stand-hit{background:none;border:0;padding:0;box-shadow:none;cursor:pointer}
+#ranking-stand-hit{background:none;border:0;padding:0;box-shadow:none;cursor:pointer;pointer-events:auto}
 #ranking-stand-hit:is(:hover,:focus-visible){outline:2px solid #ffe4a8;outline-offset:2px}
 #scene-leaderboard{
   display:grid;grid-template-rows:minmax(0,1fr) auto;gap:4px;container-type:inline-size;text-align:left;
@@ -401,7 +401,7 @@ body{--header-height:55px;background:#f4eff4}
 #world-scene:not([data-camera=price]):not([data-camera=shop]) .shop-price{opacity:0}
 #world-scene:not([data-camera=counter]) .counter-state #counter-display{display:none}
 #table-items{transition:filter .24s var(--ease),opacity .28s var(--ease)}
-#table-items.defocused{filter:blur(6px);opacity:.42}
+#table-items.defocused{filter:blur(10px);opacity:0}
 .table-item .item-glow{fill:#f7edc7;opacity:0;stroke:#dbc491;stroke-width:.7}
 .table-item:not(.active){opacity:.76}
 .table-item.active .item-glow{opacity:.9}
@@ -458,9 +458,8 @@ body{--header-height:55px;background:#f4eff4}
 .world .console .event-wait{color:#745d78;font-size:14px;padding:6px;white-space:nowrap}
 .world .console .event h3{font-size:clamp(20px,2.5vw,32px)}
 #counter-options,#scene-people,#persona-targets,#persona-hit-targets,#persona-labels,#people-wires{position:absolute;inset:0;pointer-events:none;z-index:2}
-#counter-options{transition:opacity .21s var(--ease),filter .21s var(--ease)}
 #counter-options[data-camera-text]{transition:none}
-#counter-options.defocused{filter:blur(3px);opacity:.45}
+#counter-options.defocused .counter-option{filter:blur(8px);opacity:0;transition:filter .28s var(--ease),opacity .28s var(--ease);animation:none}
 #counter-options button,#scene-people button,#buyer-distribution{pointer-events:auto}
 .counter-source {
   position:absolute;top:21px;left:clamp(10px,4vw,56px);pointer-events:auto;

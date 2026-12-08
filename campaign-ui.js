@@ -57,7 +57,7 @@
   if(state.pitchBrief?.version!==2)state.pitchBrief=null;
   const rankKey="goglobal.rank.cache.v1";
   let ranking=null, rankRequest=null, rankSlow=false;
-  let rankingOpen=false;
+  let rankingOpen=false, rankingTrigger;
   try{
     const cached=JSON.parse(localStorage.getItem(rankKey));
     if(Array.isArray(cached?.entries)&&Date.now()-cached.at<86400000)ranking=cached;
@@ -405,7 +405,7 @@
     }
     const hud={day:run?.day??0,orders:run?.funnel.own_units??0,camera:shot,
       people:personas.map(row=>({...row,look:appearance(row)})),segment:current?.id,products:state.deck,product:state.product,shuffling,
-      actor:pending?.actor,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):""};
+      actor:pending?.actor,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):"",ranking:rankingPreview()};
     globalThis.campaignHud=hud;
     window.dispatchEvent(new CustomEvent("campaign:hud",{detail:hud}));
   }
@@ -667,7 +667,7 @@
   async function shuffle(){
     if(shuffling)return;
     shuffling=true;updateShelf();subjectScene();
-    const wait=matchMedia("(prefers-reduced-motion: reduce)").matches?0:240;
+    const wait=matchMedia("(prefers-reduced-motion: reduce)").matches?0:300;
     try{
       const after=Math.max(0,...state.deck.map(item=>item.trend?.rank??0));
       const [deck]=await Promise.all([api("/products?after="+after+"&exclude="+encodeURIComponent(state.deck.map(item=>item.id).join(","))),
@@ -794,9 +794,16 @@
     return `<p class="micro">按 30 天净利润排序${rankRequest?" · 正在更新":Date.now()-ranking.at>45000?" · 上次加载":""}</p><ol class="rank player-rank">${leaderboard.map((row,i)=>
       `<li><span>${i+1}</span><b>${safe(row.player)} <small>${fmt(row.orders)} 单</small></b><strong>${money(row.net_profit,2)}</strong></li>`).join("")}</ol>`;
   }
+  function rankingPreview(){
+    return {names:ranking?.entries.slice(0,3).map(row=>String(row.player||"访客")),
+      message:ranking?"暂无成绩":rankRequest?"正在加载":"点此查看"};
+  }
   function fetchRanking(force=false){
     if(rankRequest||(!force&&ranking&&Date.now()-ranking.at<45000))return rankRequest;
     const repaint=()=>{
+      const preview=rankingPreview();
+      if(globalThis.campaignHud)globalThis.campaignHud.ranking=preview;
+      window.dispatchEvent(new CustomEvent("campaign:ranking",{detail:preview}));
       if(rankingOpen)el("leaderboard-rows").innerHTML=leaderboardMarkup();
       if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");
     };
@@ -807,15 +814,17 @@
       ranking={at:Date.now(),entries};
       try{localStorage.setItem(rankKey,JSON.stringify(ranking));}catch{}
     }).catch(()=>{}).finally(()=>{clearTimeout(wait);rankRequest=null;repaint();});
+    repaint();
     return rankRequest;
   }
-  function showLeaderboard(){
+  function showLeaderboard(trigger){
     if(game.querySelector(".arena-frame[data-entering]"))return;
     if(rankingOpen){closeLeaderboard();return;}
     if(!$("#world-scene[data-live-store]")){
       void fetchRanking();openDialog("leaderboard");return;
     }
     if(dialog.open)dialog.close();
+    rankingTrigger=trigger;
     rankingOpen=true;clearTimeout(clock);
     void fetchRanking();
     el("leaderboard-rows").innerHTML=leaderboardMarkup();
@@ -826,7 +835,9 @@
     if(!rankingOpen||game.querySelector(".arena-frame[data-entering]"))return;
     rankingOpen=false;
     window.addEventListener("campaign:arrived",()=>{
-      $(".leaderboard-link").focus({preventScroll:true});
+      const trigger=rankingTrigger?.getClientRects().length?rankingTrigger:$(".leaderboard-link");
+      rankingTrigger=null;
+      trigger.focus({preventScroll:true});
       schedule();
     },{once:true});
     render();
@@ -898,7 +909,7 @@
     const button=event.target.closest("button[data-action]");
     if(!button||button.disabled)return;
     const {action,value}=button.dataset;
-    if(action==="leaderboard"){void showLeaderboard();return;}
+    if(action==="leaderboard"){showLeaderboard(button);return;}
     if(action==="leaderboard-close"){closeLeaderboard();return;}
     if(action==="leaderboard-retry"){
       void fetchRanking(true);

@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=17";
+import {mountStore} from "./campaign-store.mjs?v=18";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -592,7 +592,11 @@ function placeProps(progress){
   }
   const standHit=el("ranking-stand-hit");
   standHit.hidden=!shopModel||!root.hasAttribute("data-live-store")||Boolean(cameraFlight)||!["opening","shop"].includes(camera);
-  if(!standHit.hidden)attachPlane(standHit,shopModel.rankingBounds());
+  if(!standHit.hidden){
+    const bounds=shopModel.rankingHitBounds();
+    standHit.hidden=bounds.facing<.18||bounds.width<10||bounds.height<10;
+    if(!standHit.hidden)attachPlane(standHit,bounds);
+  }
   if(camera==="opening")return;
   if(shopModel&&root.hasAttribute("data-live-store")&&!root.hasAttribute("data-handoff")){
     if(showProp(el("counter-options")))placeStoreProps();
@@ -797,6 +801,7 @@ function update(hud){
   const {orders=0,camera:next="shop",people=[],products=[],product,shuffling}=hud;
   shopModel?.update({products,product,shuffling,people,selectedGuest:selectedIndex(),actor:hud.actor,orders,running:hud.running,
     priceLabel:hud.priceLabel});
+  shopModel?.paintRanking(hud.ranking);
   moveCamera(next,hud);
   if(orders!==previousOrders){previousOrders=orders;el("shipping-orders").innerHTML=parcels(orders);}
   const batch=products.map(item=>item.id).join("|");
@@ -855,4 +860,5 @@ view=target=shotFrame("opening",latest);
 show();
 window.addEventListener("campaign:hud",event=>update(event.detail));
 window.addEventListener("campaign:layout",placeProps);
+window.addEventListener("campaign:ranking",event=>shopModel?.paintRanking(event.detail));
 update(globalThis.campaignHud??{orders:0,camera:"opening"});
