@@ -90,16 +90,19 @@
     const {title,category,description,unit_cost,fulfillment,trend}=state.product;
     return {product:{title,category,description,unit_cost,fulfillment,market_item:trend?.name?.slice(0,160)??""},sample:state.product.id?.startsWith("tt-")?null:state.product.id??null,
       persona:state.persona,pitch:state.pitch,pitch_copy:state.pitchBrief?.part_labels[state.pitch]??state.replayPitchCopy??"",
-      wording:state.wording.trim(),price:state.price??1,route:state.route,seed:state.seed,tasks:state.tasks};
+      wording:state.wording.trim(),price:state.price===null?1:Number(Number(state.price).toFixed(2)),route:state.route,seed:state.seed,tasks:state.tasks};
   }
   async function api(path,body){
-    const timeout=["/status","/products"].includes(path)?95000:path==="/leaderboard"?70000:30000;
+    const endpoint=path.split("?",1)[0];
+    const timeout=["/status","/products","/runs"].includes(endpoint)?95000:endpoint==="/leaderboard"?70000:30000;
     const options={signal:AbortSignal.timeout(timeout)};
     if(body!==undefined)Object.assign(options,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
     const res=await fetch("/v1/training"+path,options);
     if(!res.ok){
       const error=new Error(res.status===503?"服务暂时无法连接":"本次操作没有完成");
-      error.status=res.status;throw error;
+      error.status=res.status;
+      if(res.status===422)error.detail=(await res.json().catch(()=>null))?.detail;
+      throw error;
     }
     return res.json();
   }
@@ -192,7 +195,6 @@
     const [min,max]=priceRange(cost,market);
     const at=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
     const marketLow=market?at(market.low):0, marketHigh=market?at(market.high):0;
-    const scope="进货、履约和结账费 · 广告前";
     return `<header class="chalk-menu-head"><div class="chalk-menu-title" lang="en">Price Menu</div>
         <strong>${safe(state.product.title)}</strong></header>
       <div class="chalk-price-card"><div class="chalk-price"><label class="visually-hidden" for="price-slider">你的售价</label>
@@ -206,8 +208,8 @@
             value="${price??((min+max)/2).toFixed(2)}" aria-describedby="chalk-notes" aria-valuetext="${price===null?"尚未选定":dollars(price)}">
         </div>
         <div class="chalk-notes" id="chalk-notes">
-          ${cost===null?"":`<div class="chalk-note chalk-cost-label"><strong>${dollars(cost)}</strong> 成本线${cost>max?" · 高于量程":cost<min?" · 低于量程":""}<small>${scope}</small></div>`}
-          ${market?`<div class="chalk-note chalk-market-label"><strong>${dollars(market.low)}–${dollars(market.high)}</strong> <small>市场价格带${market.source==="scenario"?" · 情景":""}</small></div>`:""}
+          ${cost===null?"":`<div class="chalk-note chalk-cost-label"><strong>${dollars(cost)}</strong><span>成本线</span></div>`}
+          ${market?`<div class="chalk-note chalk-market-label"><strong>${dollars(market.low)}–${dollars(market.high)}</strong><span>市场价格带</span></div>`:""}
           ${pricing?"":`<small class="chalk-status" role="status">${pricingError?"暂时无法读取定价参考":"正在读取定价参考…"}</small>`}
         </div>
       </div></div>`;
@@ -622,14 +624,32 @@
     finally{shuffling=false;render();}
   }
   async function begin(){
-    if(busy||!state.price||state.price<1||state.price>5000||!planAllowed())return;
+    if(busy||!Number.isFinite(state.price)||state.price<1||state.price>5000||!planAllowed())return;
     busy=true;problem="";render();
+    const previous=state.replay?.runId;
+    const path=previous?"/runs?replay_from="+encodeURIComponent(previous):"/runs";
     try{
-      const previous=state.replay?.runId;
-      run=await api(previous?"/runs?replay_from="+encodeURIComponent(previous):"/runs",plan());
-      state.runId=run.id;playing=true;save();render({focus:true});
-    } catch{problem="开赛失败，请检查商品信息和售价后重试。";}
-    finally{busy=false;render();schedule();}
+      const payload=plan();
+      try{run=await api(path,payload);}
+      catch(error){
+        if(error.status!==401)throw error;
+        status=await api("/status");
+        run=await api(path,payload);
+      }
+      state.runId=run.id;playing=true;save();
+    }catch(error){
+      if(previous&&(error.status===404||error.status===409||error.detail==="复投需要使用同一商品和情境")){
+        state.replay=null;save();
+        problem="原赛局无法复投。当前计划已保留，再点一次可开始新赛局。";
+      }else if(error.status===401){
+        problem="访客会话无法保存。请允许此网站使用 Cookie，然后重试。";
+      }else if(error.status===422){
+        const fields=Array.isArray(error.detail)?error.detail.map(issue=>issue.loc?.[1]):[];
+        problem=fields.includes("price")?"请在定价页重新选择售价。":fields.includes("product")?"商品资料无法读取，请返回商品页检查名称和成本。":"当前投放计划无法提交，请检查阶段任务和预算。";
+      }else{
+        problem="暂时无法连接赛场，当前计划已保留。请稍后重试。";
+      }
+    }finally{busy=false;render({focus:Boolean(run)});schedule();}
   }
   function schedule(){
     clearTimeout(clock);

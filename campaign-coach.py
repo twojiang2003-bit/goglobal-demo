@@ -1615,8 +1615,12 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
 
         try:
             packet = store.cached("training-opening-strategy-v3", digest, lambda: OPENING_LIVE.run(reserve_and_generate))
-            return [OpeningCase.model_validate(row) for row in packet["scenarios"]]
-        except IntegrationError:
+            rows = packet["scenarios"]
+            if not isinstance(rows, list) or len(rows) > 6:
+                raise ValueError("Invalid scenario count")
+            return [OpeningCase.model_validate(row) for row in rows]
+        except (IntegrationError, KeyError, TypeError, ValueError) as error:
+            logging.getLogger("uvicorn.error").info("Using engine opening scenarios after %s", type(error).__name__)
             return []
 
     @app.post("/v1/training/runs", status_code=201)
