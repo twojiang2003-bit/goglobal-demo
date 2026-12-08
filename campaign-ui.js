@@ -2,6 +2,7 @@
   const $=s=>document.querySelector(s), el=id=>document.getElementById(id);
   const panel=$("#console"), game=$(".game"), dialog=$("#dialog");
   const key="goglobal.training.us.1", fromFile=location.protocol==="file:";
+  const publishedPlay="https://goglobal-engine.onrender.com/play/";
   const steps=["商品","客群","卖点","定价","计划"];
 
   const phases=["试投","正式投放","优化收尾"], periods=["01–05","06–20","21–30"];
@@ -441,11 +442,6 @@
       <p><small>${safeNarrative(row.event)}</small>${safeNarrative(lessons[row.day]??row.suggested.detail)}${row.delta>0?` 本局三天利润多 ${money(row.delta,2)}。`:""}</p></details></li>`).join("")}</ol>
       ${experiment?`<p><b>下一局</b> ${safeNarrative(experiment)}</p>`:""}${evidence_check?`<p class="micro">${safeNarrative(evidence_check)}</p>`:""}`;
   }
-  function localGate(){
-    $("#connection").textContent="本机引擎模式";
-    panel.innerHTML=heading("美国营销训练","本机版")+prompt("连接本机引擎","这局的客群、投放和利润由 GoGlobal 美国引擎计算。")
-      +'<div class="footer"><a class="primary launch-local" href="http://127.0.0.1:8420/play/">打开本机试玩 →</a></div>';
-  }
   function score(){
     el("day").textContent=String(run?.pending?.day??run?.day??0).padStart(2,"0");
     const control=el("clock-switch");
@@ -491,7 +487,6 @@
     el("intro-actions").hidden=!opening;
     paintAccount();
     if(opening)paintIntro();
-    else if(fromFile)localGate();
     else if(!booted)panel.innerHTML=heading("连接赛场","US")+alertBox()+(problem?choice("boot",undefined,"重新连接","ghost"):'<p class="micro">正在连接美国引擎… 首次启动可能需要约一分钟。</p>');
     else if(run?.day===30)end();
     else if(run)gameplay();
@@ -529,15 +524,16 @@
   }
   function paintIntro(){
     const button=el("intro-start");
-    const label=entering?"正在连接":run||state.runId||state.view>0?"继续游玩":"开始游玩";
+    const label=fromFile?"在线游玩":entering?"正在连接":run||state.runId||state.view>0?"继续游玩":"开始游玩";
     const target=button.querySelector(".intro-label");
     if(target.textContent!==label)target.textContent=label;
     button.disabled=entering;
     el("intro-status").textContent=entering?"正在准备赛场，首次打开可能需要一点时间。":problem||"";
   }
   async function enterGame(){
+    if(fromFile){location.assign(publishedPlay);return;}
     if(entering)return;
-    if(!booted&&!fromFile){
+    if(!booted){
       entering=true;paintIntro();
       await boot();
       entering=false;
@@ -1023,7 +1019,7 @@
     planDrag=null;
   });
   memo.addEventListener("pointercancel",()=>{planDrag=null;});
-  if(fromFile)render();
+  if(fromFile){$(".nav .brand").href=publishedPlay;render();}
   else{render();void boot();void fetchRanking();}
   if(authNotes[authResult])showAccountNote(authNotes[authResult]);
 })();

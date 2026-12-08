@@ -7,8 +7,8 @@
   <link rel="icon" type="image/png" href="./goglobal-mark.png">
   <title>GoGlobal · 美国市场营销训练</title>
   <link rel="stylesheet" href="./campaign.css">
-  <link rel="stylesheet" href="./campaign-world.css?v=27">
-  <script defer src="./campaign-ui.js?v=21"></script>
+  <link rel="stylesheet" href="./campaign-world.css?v=28">
+  <script defer src="./campaign-ui.js?v=22"></script>
   <script type="module" src="./campaign-scene.mjs?v=27"></script>
 </head>
 <body>
@@ -30,7 +30,9 @@
               <div class="kicker"><i></i> 美国市场</div>
               <button id="clock-switch" type="button" data-action="toggle" aria-label="暂停投放" hidden>Ⅱ</button>
             </header>
-            <div id="world-scene" aria-hidden="true"></div>
+            <div id="world-scene" aria-hidden="true">
+              <img class="storefront-preview" src="./media/storefront-preview.webp" width="881" height="717" alt="" fetchpriority="high">
+            </div>
             <div class="intro-actions" id="intro-actions">
               <span class="visually-hidden" lang="zh-Hant-HK">世界市場 等你開拓</span>
               <small id="intro-status" role="status"></small>

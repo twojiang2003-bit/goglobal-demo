@@ -1437,7 +1437,9 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
     def assets(asset: str):
         allowed = {"campaign.css", "campaign-ui.js", "campaign-figure.js", "campaign-stage.jpg",
                    "vendor/colorfigures/core.js", "vendor/colorfigures/LICENSE"}
-        media = {f"media/{key}.webp" for key in CATALOG} | {f"media/person-{i}.webp" for i in range(8)}
+        media = {"media/storefront-preview.webp"} | {f"media/{key}.webp" for key in CATALOG} | {
+            f"media/person-{i}.webp" for i in range(8)
+        }
         allowed |= {"campaign-scene.mjs", "campaign-store.mjs", "campaign-product.mjs", "campaign-world.css", "goglobal-mark.png", "vendor/anatomy/iso-kit.mjs", "vendor/anatomy/LICENSE",
                     "vendor/three/three.module.min.js", "vendor/three/LICENSE", "models/water-bottle.mesh",
                     "vendor/open-peeps/female.svg", "vendor/open-peeps/male.svg", "vendor/open-peeps/neutral.svg",
