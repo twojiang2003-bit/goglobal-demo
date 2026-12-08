@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=18";
+import {mountStore} from "./campaign-store.mjs?v=19";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -447,7 +447,7 @@ function place(node,x,y){
 }
 const sceneText={
   counter:"counter-options",audience:"scene-people",pitch:"scene-pitch",price:"scene-price",plan:"scene-memo",
-  rival:"scene-event-marker","buyer-event":"scene-event-marker",leaderboard:"scene-leaderboard"
+  rival:"scene-event-marker","buyer-event":"scene-event-marker"
 };
 let cameraFlight;
 const showProp=node=>Boolean(node&&(!node.hidden||node.hasAttribute("data-camera-outgoing")));
@@ -861,4 +861,9 @@ show();
 window.addEventListener("campaign:hud",event=>update(event.detail));
 window.addEventListener("campaign:layout",placeProps);
 window.addEventListener("campaign:ranking",event=>shopModel?.paintRanking(event.detail));
+el("leaderboard-rows").addEventListener("scroll",event=>{
+  const list=event.currentTarget;
+  const range=list.scrollHeight-list.clientHeight;
+  shopModel?.scrollRanking(range>0?list.scrollTop/range:0);
+});
 update(globalThis.campaignHud??{orders:0,camera:"opening"});

@@ -27,6 +27,18 @@ def response_object(payload):
     return payload
 
 
+def zhihu_avatar(value):
+    if not isinstance(value, str) or len(value) > 400:
+        return ""
+    try:
+        image = urlsplit(value)
+    except ValueError:
+        return ""
+    if image.scheme == "https" and (image.hostname or "").endswith(".zhimg.com") and not image.username:
+        return value
+    return ""
+
+
 def install_zhihu_login(app, origin, secret, guest_token):
     app_id = os.getenv("ZHIHU_OAUTH_APP_ID", "1573")
     callback = (origin or "") + "/auth/callback"
@@ -111,15 +123,9 @@ def install_zhihu_login(app, origin, secret, guest_token):
             valid_uid = type(uid) is int and uid > 0 or isinstance(uid, str) and uid.isdecimal() and uid.strip("0")
             if not name or not (valid_uid or isinstance(hash_id, str) and hash_id.strip()):
                 raise ValueError("Missing verified Zhihu name or account identifier")
-            avatar = user.get("avatar_path") or user.get("avatar_url") or user.get("AvatarUrl") or ""
-            try:
-                image = urlsplit(avatar if isinstance(avatar, str) else "")
-            except ValueError:
-                image = urlsplit("")
-            if image.scheme != "https" or not (image.hostname or "").endswith(".zhimg.com"):
-                avatar = ""
+            avatar = zhihu_avatar(user.get("avatar_path") or user.get("avatar_url") or user.get("AvatarUrl"))
             response = finish("ok")
-            write_claims(response, PROFILE, attempt["guest"], duration, name=name, avatar=avatar[:400])
+            write_claims(response, PROFILE, attempt["guest"], duration, name=name, avatar=avatar)
             return response
         except (httpx.HTTPError, ValueError, TypeError) as error:
             status = error.response.status_code if isinstance(error, httpx.HTTPStatusError) else "none"

@@ -37,7 +37,7 @@ from goglobal_v1.schema import Label, Model
 from goglobal_v1.us_world import (
     HORIZON, Listing, Offer, Rival, Strategy, WorldCreate, WorldState, branch, preview, run_until, start, summarize,
 )
-from zhihu_login import install_zhihu_login
+from zhihu_login import install_zhihu_login, zhihu_avatar
 from refresh_trends import download, snapshot_key
 
 
@@ -257,6 +257,7 @@ class ProductInput(Model):
     title: Label
     category: Label = "general merchandise"
     description: Annotated[str, Field(max_length=240)] = ""
+    market_item: Annotated[str, Field(max_length=160)] = ""
     unit_cost: InputCost = Decimal("8")
     fulfillment: InputCost = Decimal("3")
 
@@ -363,6 +364,8 @@ def profile_identity(plan):
         "title": plan.product.title, "category": plan.product.category,
         "description": plan.product.description, "sample": plan.sample, "seed": plan.seed,
     }
+    if plan.product.market_item:
+        identity["market_item"] = plan.product.market_item
     return blake2s(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
@@ -484,6 +487,8 @@ def reference(plan):
 
 def scenario_seed(plan, namespace):
     identity = f"{plan.seed}:{plan.product.title.casefold()}:{plan.product.category.casefold()}:{namespace}"
+    if plan.product.market_item and namespace in {"personas", "persona-looks", "audience"}:
+        identity += ":" + plan.product.market_item.casefold()
     return int.from_bytes(blake2s(identity.encode(), digest_size=4).digest(), "big")
 
 
@@ -504,8 +509,12 @@ def segment_cards(plan):
     avatars = rng.sample(range(len(AVATARS)), 3)
     looks = ["female", "male", "neutral"]
     Random(scenario_seed(plan, "persona-looks")).shuffle(looks)
-    text = f"{plan.product.title} {plan.product.category}".casefold()
-    roles = AUDIENCES.get(sample) or next((role for words, role in PRODUCT_AUDIENCES if any(word in text for word in words)), None)
+    titles = f"{plan.product.title} {plan.product.market_item}".casefold()
+    category = plan.product.category.casefold()
+    roles = AUDIENCES.get(sample)
+    if roles is None:
+        roles = next((role for text in (titles, category) for words, role in PRODUCT_AUDIENCES
+                      if any(word in text for word in words)), None)
     if roles is None:
         product = plan.product.title[:12].strip()
         short = product[:7].strip()
@@ -1330,7 +1339,11 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         conn.execute("CREATE TABLE IF NOT EXISTS us_training_runs (id TEXT PRIMARY KEY, body TEXT NOT NULL)")
         conn.execute("""CREATE TABLE IF NOT EXISTS us_training_scores (
             run_id TEXT PRIMARY KEY, player TEXT NOT NULL, net_cents BIGINT NOT NULL, orders BIGINT NOT NULL,
-            spend_cents BIGINT NOT NULL)""")
+            spend_cents BIGINT NOT NULL, avatar TEXT)""")
+        if database_url:
+            conn.execute("ALTER TABLE us_training_scores ADD COLUMN IF NOT EXISTS avatar TEXT")
+        elif "avatar" not in {row[1] for row in conn.execute("PRAGMA table_info(us_training_scores)")}:
+            conn.execute("ALTER TABLE us_training_scores ADD COLUMN avatar TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS us_training_scores_rank ON us_training_scores(net_cents DESC, orders DESC, player)")
         conn.execute("CREATE TABLE IF NOT EXISTS us_training_opening_usage (day TEXT PRIMARY KEY, calls INTEGER NOT NULL)")
 
@@ -1490,6 +1503,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                     "describe_training_buyers", PersonaNarrative,
                     "设计三个有明显区别的虚构美国买家画像。分别保留 head、core、tail ID 各一次。"
                     "三个短名称都要能看出是这个商品的哪种买家（最多8字），禁止使用「日常实用型」等能套用所有商品的名字。"
+                    "优先根据商品名称、热榜原始标题 market_item 和用途区分画像。即使品类相同，也要按具体商品选择不同使用情境。"
                     "写购买动机、实际使用情境和购物习惯（各最多13字）。"
                     "context 只写拿到商品后在哪、什么时候或做什么时用，例如「下班在地铁里给手机充电」。"
                     "购物、比价、浏览商品页和购买理由放在 habit 或 need。"
@@ -1546,10 +1560,10 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
     @lru_cache(maxsize=2)
     def ranking_snapshot(_time_slot):
         with store.db() as conn:
-            rows = conn.execute("""SELECT player, net_cents, orders, spend_cents FROM us_training_scores
+            rows = conn.execute("""SELECT player, net_cents, orders, spend_cents, avatar FROM us_training_scores
                 ORDER BY net_cents DESC, orders DESC, player LIMIT 20""").fetchall()
-        return {"entries": [{"player": player, "net_profit": net / 100, "orders": orders, "ad_spend": spend / 100}
-                            for player, net, orders, spend in rows]}
+        return {"entries": [{"player": player, "net_profit": net / 100, "orders": orders, "ad_spend": spend / 100,
+                             "avatar": avatar} for player, net, orders, spend, avatar in rows]}
 
     @app.get("/v1/training/leaderboard")
     def leaderboard():
@@ -1603,8 +1617,10 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         profiles = json.loads(profile_json(plan))
         if replay_from:
             previous = ended(replay_from, request)
-            if previous.plan.seed != plan.seed or previous.plan.product != plan.product:
+            product = plan.product if previous.plan.product.market_item else plan.product.model_copy(update={"market_item": ""})
+            if previous.plan.seed != plan.seed or previous.plan.product != product:
                 raise HTTPException(422, "复投需要使用同一商品和情境")
+            plan = plan.model_copy(update={"product": previous.plan.product})
             schedule = previous.schedule
             profiles = previous.profiles
             checkpoints = previous.event_checkpoints
@@ -1670,10 +1686,12 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                 result = totals(campaign.world)
                 profile = zhihu_profile(request)
                 player = profile["name"] if profile else "玩家 " + blake2s(key.encode(), digest_size=4).hexdigest()[:6].upper()
+                avatar = zhihu_avatar(profile.get("avatar")) if profile else ""
                 ledger = result["ledger"]
-                conn.execute("INSERT INTO us_training_scores VALUES (?, ?, ?, ?, ?)",
+                conn.execute("""INSERT INTO us_training_scores (run_id, player, net_cents, orders, spend_cents, avatar)
+                    VALUES (?, ?, ?, ?, ?, ?)""",
                              (key, player, round(ledger["pretax_contribution"] * 100), result["funnel"]["own_units"],
-                              round(ledger["promotion_usd"] * 100)))
+                              round(ledger["promotion_usd"] * 100), avatar or None))
         if campaign.world.current_day == HORIZON:
             ranking_snapshot.cache_clear()
         return response(key, campaign)

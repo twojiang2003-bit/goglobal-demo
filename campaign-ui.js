@@ -38,7 +38,7 @@
   };
   const draw=name=>'<svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inkIcons[name]+'</svg>';
   const stepIcons=["box","people","spark","tag","plan"];
-  const fresh=()=>({view:0,maxView:0,product:null,deck:[],persona:"head",pitch:0,pitchBrief:null,wording:"",price:null,manual:false,priceTrials:[],
+  const fresh=()=>({view:0,maxView:0,product:null,deck:[],persona:"head",pitch:0,pitchBrief:null,wording:"",price:null,manual:false,
     route:"steady",tasks:{},seed:crypto.getRandomValues(new Uint32Array(1))[0],runId:null,replay:null,records:[],speed:2});
   function load(){
     try{
@@ -51,8 +51,8 @@
   let clock=0, playing=false, problem="", pricingVersion=0, coachResult=null, coachLoading=false;
   let evidenceResult=null, evidenceLoading=false;
   let planDrag=null, suppressTagClick=false, selectedTask="", shuffling=false;
-  let status=null, taskData=null, tagBusy=false, briefRequest=null, tasksRevision=0;
-  let leavingCounter=false, priceTesting=false, priceTrialError="", pricingError=false;
+  let status=null, taskData=null, tagBusy=false, briefRequest=null, tasksRevision=0, personaRefinement=null;
+  let leavingCounter=false, pricingError=false;
   if(!state.runId&&!state.manual&&state.view<4)state.price=null;
   if(state.pitchBrief?.version!==2)state.pitchBrief=null;
   const rankKey="goglobal.rank.cache.v1";
@@ -87,8 +87,8 @@
   const prompt=(text,sub)=>`<div class="prompt"><h3 tabindex="-1">${text}</h3><p>${sub}</p></div>`;
   const disabled=()=>busy?"disabled":"";
   function plan(){
-    const {title,category,description,unit_cost,fulfillment}=state.product;
-    return {product:{title,category,description,unit_cost,fulfillment},sample:state.product.id?.startsWith("tt-")?null:state.product.id??null,
+    const {title,category,description,unit_cost,fulfillment,trend}=state.product;
+    return {product:{title,category,description,unit_cost,fulfillment,market_item:trend?.name?.slice(0,160)??""},sample:state.product.id?.startsWith("tt-")?null:state.product.id??null,
       persona:state.persona,pitch:state.pitch,pitch_copy:state.pitchBrief?.part_labels[state.pitch]??state.replayPitchCopy??"",
       wording:state.wording.trim(),price:state.price??1,route:state.route,seed:state.seed,tasks:state.tasks};
   }
@@ -128,7 +128,7 @@
     };
     return `<details id="buyer-distribution"><summary>客群分布</summary>
       <div class="inset-distribution"><table>
-        <thead><tr><th scope="col">客群</th><th scope="col">买家占比</th><th scope="col">加购选竞品</th></tr></thead>
+        <thead><tr><th scope="col">客群</th><th scope="col">买家占比</th><th scope="col" title="同参照价货架的本局试算">竞品加购 · 试算</th></tr></thead>
         <tbody>${personas.map(row=>`<tr><th scope="row">${safe(row.label)}</th>${bar(row.share,"market-share")}${bar(row.competition,"rival-share")}</tr>`).join("")}</tbody>
       </table></div>
     </details>`;
@@ -189,18 +189,17 @@
     const own=pricing?.cost.total??Number(state.product.unit_cost||0)+Number(state.product.fulfillment||0);
     const peer=pricing?.competitors;
     const spot=value=>Math.max(0,Math.min(100,100*(Number(value)-min)/(max-min)));
-    return `<div class="price-mark cost" style="--from:${spot(own)}%;--to:${spot(own)}%"><i aria-hidden="true"></i><span>成本 ${dollars(own)}</span></div>
+    return `<div class="price-mark cost" style="--from:${spot(own)}%;--to:${spot(own)}%"><i aria-hidden="true"></i><span>单件成本</span><strong>${dollars(own)}</strong></div>
       ${peer?`<div class="price-mark peers" style="--from:${spot(peer.low)}%;--to:${spot(peer.high)}%"><i aria-hidden="true"></i>
-        <span>示例竞品 ${money(peer.low,2)}–${money(peer.high,2).replace("$","")}</span></div>`:pricingError?'<small>竞品价暂不可用</small>':""}`;
+        <span>竞品价带 · 示例</span><strong>${money(peer.low,2)}–${money(peer.high,2)}</strong></div>`:pricingError?'<small>竞品价暂不可用</small>':""}`;
   }
   function priceStep(){
     const [min,max]=priceScale(), price=state.price;
     const buyer=pricing?.buyer??persona();
     const benefit=state.wording.trim()||state.pitchBrief?.part_labels[state.pitch]||state.replayPitchCopy||buyer?.need||"";
-    return `<div class="pricing-product"><strong>${safe(state.product.title)}</strong>
+    return `<div class="pricing-product"><div><strong>${safe(state.product.title)}</strong>
+      <div class="buyer-value"><small>${safe(buyer?.label??"目标客群")}</small>${benefit?`<small title="${safe(benefit)}"> · ${safe(benefit)}</small>`:""}</div></div>
       ${choice("pricing-help",undefined,"定价依据","pricing-help")}</div>
-      <div class="buyer-value"><strong>${safe(buyer?.label??"目标客群")}</strong>
-        <small title="${safe(benefit)}">${safe(benefit)}</small></div>
       <div class="pricing-control"><label class="pricing-amount"><span>你的售价</span><span class="price-value">$ <input id="number-price" type="number" min="1" max="5000" step=".01"
         placeholder="—" inputmode="decimal" value="${price??""}" aria-label="每件售价（美元）"></span></label>
         <div class="price-scale"><input id="price-slider" type="range" min="${min}" max="${max}" step=".01"
@@ -222,7 +221,7 @@
       ["不算广告的保本价",dollars(Math.ceil(Number(cost.total)*100/(1-Number(cost.fee_rate)))/100)],
     ]:[];
     return `<dl class="pricing-help-costs">${figures.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join("")}</dl>
-      <p class="price-trial-conditions">每卖一件，售价扣掉进货、配送和按比例收取的费用，剩下的是每单贡献。保本价是每单贡献刚好约为零的售价，广告费另外算。</p>`;
+      <p class="pricing-help-copy">每卖一件，售价扣掉进货、配送和按比例收取的费用，剩下的是每单贡献。保本价是每单贡献刚好约为零的售价，广告费另外算。</p>`;
   }
   function updatePrice(){
     const margin=el("unit-margin"), position=el("price-position"), price=state.price;
@@ -233,61 +232,6 @@
     margin.textContent=result===null?"—":contributionMoney(result);
     margin.classList.toggle("loss",result!==null&&result<0);
     position.textContent=peer&&cents!==null?(price<Number(peer.low)?"低于竞品":price>Number(peer.high)?"高于竞品":"主流价位"):"—";
-  }
-  function priceScenario(){
-    const {product,sample,persona,pitch,pitch_copy,wording,seed}=plan();
-    return JSON.stringify({product,sample,persona,pitch,pitch_copy,wording,seed});
-  }
-  function pricingTrialMarkup(){
-    if(priceTesting)return '<p class="price-trial-status" role="status">正在试卖 5 天…</p>';
-    if(priceTrialError)return `<p class="error" role="alert">${safe(priceTrialError)}</p>
-      <div class="footer">${choice("price-test",undefined,"重试","primary")}</div>`;
-    const rows=state.priceTrials.filter(item=>item.scope===priceScenario());
-    const current=rows.find(item=>Number(item.price)===state.price);
-    if(!current)return "";
-    const prior=rows.find(item=>item!==current);
-    const options=prior?[prior,current]:[current];
-    const lesson=prior?trialLesson(prior,current):"试完一个价，再换个价对比，看看订单和每单贡献怎样变化。";
-    return `<p class="price-trial-conditions">同一客群、卖点和竞品，每个价格试卖 ${current.days} 天 · 广告费 ${dollars(current.ad_spend)}</p>
-      <div class="price-trial-results">${options.map(row=>`<section>
-        <h3>${dollars(row.price)}${row===current?" <small>当前售价</small>":""}</h3>
-        <dl><div><dt>成交订单</dt><dd>${fmt(row.orders)} 单</dd></div>
-        <div><dt>每单贡献</dt><dd>${row.orders?contributionMoney(Number(row.contribution)/row.orders):"—"}</dd></div>
-        <div><dt>总贡献 · 广告前</dt><dd>${contributionMoney(row.contribution)}</dd></div></dl>
-      </section>`).join("")}</div>
-      <p class="price-trial-lesson">${lesson}</p>
-      <p class="price-trial-scope">教学情景结果。贡献扣除采购、履约和结账费，未扣广告、退货与固定成本。</p>
-      <div class="footer">${choice("close",undefined,"再试一个价格","ghost")}${choice("price-continue",undefined,"用这个价去排计划","primary")}</div>`;
-  }
-  function trialLesson(prior,current){
-    const orders=Number(current.orders)-Number(prior.orders);
-    const contribution=Number(current.contribution)-Number(prior.contribution);
-    const higher=Number(current.price)>Number(prior.price);
-    if(!current.orders&&!prior.orders)return "两个价格都没有成交。先试一个差异更大的价格，再看买家是否响应。";
-    if(higher&&orders<0&&contribution>0)return "提价后订单少了，但每单多赚的部分补回了减少的订单，总贡献反而更高。";
-    if(higher&&orders<0)return "提价后订单减少。多出来的单价没有补回流失的订单。";
-    if(!higher&&orders>0&&contribution<0)return "降价带来了更多订单，但每单贡献变少，总贡献反而下降。";
-    if(!higher&&orders>0)return "降价带来了更多订单。可以对照每单贡献，看看多卖的部分抵消了多少让利。";
-    if(!orders)return "换价后订单数一样。对比每单贡献，就能看出这两次试卖的差别。";
-    return "这次换价后，订单和贡献的变化不一样。结合销量和每单贡献，再判断哪个价格适合你的目标。";
-  }
-  async function testPrice(){
-    if(priceTesting||state.view!==3||!Number.isFinite(state.price)||state.price<1||state.price>5000
-      ||!el("number-price")?.validity.valid)return;
-    const scope=priceScenario(), price=state.price;
-    priceTrialError="";
-    if(state.priceTrials.some(row=>row.scope===scope&&Number(row.price)===price)){openDialog("pricing-trial");return;}
-    priceTesting=true;openDialog("pricing-trial");
-    try{
-      const result=await api("/price-test",plan());
-      if(state.view===3&&priceScenario()===scope){
-        state.priceTrials=[{...result,scope},...state.priceTrials].slice(0,12);save();
-      }
-    }catch{priceTrialError="这次试卖没完成。你的售价已保留，可以重试。";}
-    finally{
-      priceTesting=false;
-      if(dialog.open&&dialog.dataset.mode==="pricing-trial")openDialog("pricing-trial");
-    }
   }
   function planStep(){
     const catalog=taskData??Object.values(taskDefaults);
@@ -312,7 +256,7 @@
     const i=state.view;
     const next=choice(i===4?"start":"next",undefined,
       i===4?(busy&&status?.opening_ai_configured?"AI 正在准备赛局…":"开始 30 天 "+draw("play")):
-        i===1&&!personas.length?(busy?"正在分析客群…":"重试客群分析"):i===3?"确认价格并试卖":"下一步 "+draw("arrow"),"primary",undefined,
+        i===1&&!personas.length?(busy?"正在分析客群…":"重试客群分析"):i===3?"确认定价":"下一步 "+draw("arrow"),"primary",undefined,
       busy||!state.product||i===3&&!(state.price>=1&&state.price<=5000)||i===4&&!planAllowed()?"disabled":"");
     panel.innerHTML=`${alertBox()}<div class="stage-nav"><span><i class="step-emblem">${draw(stepIcons[i])}</i><small>0${i+1} / 05</small><strong>${steps[i]}</strong></span>
       ${i>0?choice("go",i-1,draw("back")+" 上一步","stage-back",undefined,disabled()):""}${next}</div>`;
@@ -557,16 +501,37 @@
     }
   }
   function reportError(text){problem=text;render();}
-  async function loadSegments(useAI=true){
-    const product=state.product;
-    const result=await api("/segments?include_budget=false&ai="+Boolean(useAI&&(status?.persona_ai_configured??status?.deepseek_configured)),plan());
-    if(state.product!==product)return;
+  async function loadSegments(useAI=false){
+    const product=state.product,seed=state.seed,people=el("scene-people");
+    const result=await api("/segments?include_budget=false&ai="+useAI,plan());
+    if(state.product!==product||state.seed!==seed||run)return false;
+    if(result.source!=="deepseek"&&personas.length&&people.dataset.source==="deepseek")return false;
     personas=result.personas;
-    el("buyer-distribution")?.remove();
-    el("scene-people").dataset.source=result.source??"engine";
+    const chart=el("buyer-distribution");
+    if(chart){
+      const open=chart.open;
+      chart.outerHTML=buyerStep();
+      el("buyer-distribution").open=open;
+    }
+    people.dataset.source=result.source??"engine";
+    return true;
+  }
+  function refinePersonas(){
+    const product=state.product;
+    if(!product||!status?.persona_ai_configured||personaRefinement===product||
+        personas.length&&el("scene-people").dataset.source==="deepseek")return;
+    personaRefinement=product;
+    void loadSegments(true).then(changed=>{
+      if(changed&&state.view===1&&!busy&&!run)render();
+    }).catch(()=>{}).finally(()=>{
+      if(personaRefinement===product)personaRefinement=null;
+    });
   }
   function select(product){
-    state.product=product;state.persona="head";state.pitch=0;state.wording="";state.price=null;state.priceTrials=[];
+    personas=[];
+    delete el("scene-people").dataset.source;
+    el("buyer-distribution")?.remove();
+    state.product=product;state.persona="head";state.pitch=0;state.wording="";state.price=null;
     delete state.replayPitchCopy;
     state.manual=false;state.maxView=1;state.tasks={};state.pitchBrief=null;pricing=null;problem="";taskData=null;tasksRevision++;
   }
@@ -576,11 +541,11 @@
     state.view=index;state.maxView=Math.max(index,state.maxView);problem="";
     if(needsPersonas)busy=true;
     render({focus:true});
+    if(index===1)refinePersonas();
     if(needsPersonas){
       try{await loadSegments(false);}
-      catch{problem="读取买家画像失败，请重试。";}
+      catch{if(!personas.length)problem="读取买家画像失败，请重试。";}
       finally{busy=false;render();}
-      if(status?.persona_ai_configured)void loadSegments().then(()=>{if(state.view===1&&!run)render();}).catch(()=>{});
     }
     if(index===3&&!pricing)void loadPricing();
     if(index===2&&!state.pitchBrief)void modelBrief();
@@ -756,10 +721,9 @@
   }
   function openDialog(mode){
     const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎",
-      "pricing-trial":"5 天价格试卖","pricing-help":"定价依据"}[mode];
+      "pricing-help":"定价依据"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
-    if(mode==="pricing-trial")content=pricingTrialMarkup();
     if(mode==="pricing-help")content=pricingHelpMarkup();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
@@ -791,12 +755,28 @@
     if(!leaderboard&&rankRequest)return `<p class="micro" role="status">${rankSlow?"赛场正在启动，排行榜就绪后会自动显示。":"正在读取排行榜…"}</p>`;
     if(!leaderboard)return `<p class="micro">暂时无法读取排行榜。</p>${choice("leaderboard-retry",undefined,"重试","ghost")}`;
     if(!leaderboard.length)return '<p class="micro">还没有玩家完成 30 天。</p>';
-    return `<p class="micro">按 30 天净利润排序${rankRequest?" · 正在更新":Date.now()-ranking.at>45000?" · 上次加载":""}</p><ol class="rank player-rank">${leaderboard.map((row,i)=>
-      `<li><span>${i+1}</span><b>${safe(row.player)} <small>${fmt(row.orders)} 单</small></b><strong>${money(row.net_profit,2)}</strong></li>`).join("")}</ol>`;
+    return `<p class="micro">按 30 天净利润排序${rankRequest?" · 正在更新":Date.now()-ranking.at>45000?" · 上次加载":""}</p><ol class="rank player-rank">${leaderboard.map((row,i)=>{
+      const avatar=rankAvatar(row.avatar);
+      return `<li><span class="rank-number" aria-hidden="true">${i+1}</span><b>${avatar?`<img class="rank-avatar" src="${safe(avatar)}" referrerpolicy="no-referrer" alt="">`:""}${safe(row.player)} <small>${fmt(row.orders)} 单</small></b><strong>${money(row.net_profit,2)}</strong></li>`;
+    }).join("")}</ol>`;
+  }
+  function rankAvatar(value){
+    if(!value)return "";
+    try{
+      const url=new URL(value);
+      return url.protocol==="https:"&&url.hostname.endsWith(".zhimg.com")&&!url.username&&!url.password?url.href:"";
+    }catch{return "";}
   }
   function rankingPreview(){
-    return {names:ranking?.entries.slice(0,3).map(row=>String(row.player||"访客")),
+    return {rows:ranking?.entries.map(row=>({name:String(row.player||"访客"),avatar:rankAvatar(row.avatar),profit:money(row.net_profit,2)})),
       message:ranking?"暂无成绩":rankRequest?"正在加载":"点此查看"};
+  }
+  function renderRankingList(){
+    const list=el("leaderboard-rows"), markup=leaderboardMarkup();
+    if(list.dataset.markup===markup)return;
+    const offset=list.scrollTop;
+    list.innerHTML=markup;list.dataset.markup=markup;
+    list.scrollTop=offset;
   }
   function fetchRanking(force=false){
     if(rankRequest||(!force&&ranking&&Date.now()-ranking.at<45000))return rankRequest;
@@ -804,7 +784,7 @@
       const preview=rankingPreview();
       if(globalThis.campaignHud)globalThis.campaignHud.ranking=preview;
       window.dispatchEvent(new CustomEvent("campaign:ranking",{detail:preview}));
-      if(rankingOpen)el("leaderboard-rows").innerHTML=leaderboardMarkup();
+      if(rankingOpen)renderRankingList();
       if(dialog.open&&dialog.dataset.mode==="leaderboard")openDialog("leaderboard");
     };
     rankSlow=false;
@@ -827,9 +807,10 @@
     rankingTrigger=trigger;
     rankingOpen=true;clearTimeout(clock);
     void fetchRanking();
-    el("leaderboard-rows").innerHTML=leaderboardMarkup();
+    renderRankingList();
     window.addEventListener("campaign:arrived",()=>el("leave-leaderboard").focus({preventScroll:true}),{once:true});
     render();
+    el("leaderboard-rows").scrollTop=0;
   }
   function closeLeaderboard(){
     if(!rankingOpen||game.querySelector(".arena-frame[data-entering]"))return;
@@ -901,7 +882,7 @@
         }
       }
       booted=true;$("#connection").textContent=status.engine+" · "+(status.deepseek_configured?"DeepSeek 可用":"引擎情景模式");
-      if(!run&&state.product&&status.persona_ai_configured)void loadSegments().then(()=>{if(state.view===1&&!run)render();}).catch(()=>{});
+      if(!run)refinePersonas();
     }catch{problem="还没有连接上美国引擎。请重新连接。";}
     render();
   }
@@ -913,7 +894,7 @@
     if(action==="leaderboard-close"){closeLeaderboard();return;}
     if(action==="leaderboard-retry"){
       void fetchRanking(true);
-      if(rankingOpen)el("leaderboard-rows").innerHTML=leaderboardMarkup();
+      if(rankingOpen)renderRankingList();
       else openDialog("leaderboard");
       return;
     }
@@ -942,20 +923,15 @@
         break;
       }
       case "go":void enter(Number(value));break;
-      case "next":if(state.view===3)void testPrice();else void enter(state.view===1&&!personas.length?1:state.view+1);break;
+      case "next":
+        if(state.view!==3||el("number-price")?.reportValidity())void enter(state.view===1&&!personas.length?1:state.view+1);
+        break;
       case "persona":choosePersona(value);break;
       case "pitch":
         state.pitch=Number(value);state.wording="";pricing=null;pricingVersion++;
         for(const node of el("scene-pitch").querySelectorAll("[data-action=pitch]"))node.setAttribute("aria-pressed",String(node.dataset.value===value));
         el("pitch-wording").value="";
         subjectScene();save();break;
-      case "price-test":void testPrice();break;
-      case "price-continue":{
-        if(state.view===3&&state.priceTrials.some(row=>row.scope===priceScenario()&&Number(row.price)===state.price)){
-          dialog.close();void enter(4);
-        }
-        break;
-      }
       case "tag":
         if(suppressTagClick)break;
         selectedTask=selectedTask===value?"":value;
