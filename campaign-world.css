@@ -391,6 +391,7 @@ body{--header-height:55px;background:#f4eff4}
 #world-scene.street-close .street-person:not(.active){opacity:.42}
 #world-scene[data-camera=pitch] .street-person:not(.active){opacity:.12}
 #world-scene .rival-store{filter:hue-rotate(45deg) saturate(1.13)}
+#world-scene:not([data-camera=rival]) .rival-store{opacity:0}
 #world-scene .person-ink{stroke:#6d586f;stroke-width:.8;stroke-linecap:round;stroke-linejoin:round}
 #world-scene .drawn-face{stroke-width:.68}
 #hand-item{display:none}
@@ -936,6 +937,13 @@ body:has(.game.opening) .nav .brand{color:#402820}
 .coach-rounds summary::after { content: ""; width: 5px; height: 5px; border: solid var(--edge); border-width: 0 1px 1px 0; rotate: -45deg; }
 .coach-rounds details[open] summary::after { rotate: 45deg; }
 .coach-rounds details p { padding-block: 3px 7px; }
+.recap .coach-rounds{gap:9px;margin:0}
+.recap .coach-rounds li{padding:7px 9px;border:1px solid var(--edge);border-radius:6px;background:var(--paper)}
+.recap .coach-rounds p{margin:3px 0 0;font-size:.9em;line-height:1.45}
+.recap-next{margin:.7em 0 0}
+.recap .recap-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#share-zhihu{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:40px;text-decoration:none}
+#share-fallback{width:100%;min-height:85px;margin-top:5px}
 dialog { border-color: var(--edge); background: var(--paper-light); box-shadow: var(--large-depth); border-radius: 9px; }
 dialog::backdrop { background: #24192f94; }
 dialog .rank li { color: var(--ink); background: var(--paper); border-color: var(--line); }

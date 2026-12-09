@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=21";
+import {mountStore} from "./campaign-store.mjs?v=22";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -800,7 +800,7 @@ function update(hud){
   latest=hud;
   const {orders=0,camera:next="shop",people=[],products=[],product,shuffling}=hud;
   shopModel?.update({products,product,shuffling,people,selectedGuest:selectedIndex(),actor:hud.actor,orders,running:hud.running,
-    priceLabel:hud.priceLabel});
+    priceLabel:hud.priceLabel,event:hud.event??"",playing:Boolean(hud.playing),ended:Boolean(hud.ended)});
   shopModel?.paintRanking(hud.ranking);
   moveCamera(next,hud);
   if(orders!==previousOrders){previousOrders=orders;el("shipping-orders").innerHTML=parcels(orders);}

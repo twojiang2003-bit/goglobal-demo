@@ -46,15 +46,15 @@
       return {...fresh(),...stored};
     }catch{return fresh();}
   }
-  let state=load(), run=null, personas=[], pricing=null, outcome=null, busy=false, booted=false;
+  let state=load(), run=null, personas=[], pricing=null, busy=false, booted=false;
   let opening=true, entering=false, booting=null;
   let clock=0, playing=false, problem="", pricingVersion=0, coachResult=null, coachLoading=false;
-  let evidenceResult=null, evidenceLoading=false;
+  const eventCopy=new Map();
   let planDrag=null, suppressTagClick=false, selectedTask="", shuffling=false;
   let status=null, taskData=null, tagBusy=false, briefRequest=null, tasksRevision=0, personaRefinement=null;
   let leavingCounter=false, pricingError=false;
   if(!state.runId&&!state.manual&&state.view<4)state.price=null;
-  if(state.pitchBrief?.version!==2)state.pitchBrief=null;
+  if(state.pitchBrief?.version!==3)state.pitchBrief=null;
   const rankKey="goglobal.rank.cache.v1";
   let ranking=null, rankRequest=null, rankSlow=false;
   let rankingOpen=false, rankingTrigger;
@@ -366,7 +366,7 @@
     }
     const hud={day:run?.day??0,orders:run?.funnel.own_units??0,camera:shot,
       people:personas.map(row=>({...row,look:appearance(row)})),segment:current?.id,products:state.deck,product:state.product,shuffling,
-      actor:pending?.actor,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):"",ranking:rankingPreview()};
+      actor:pending?.actor,event:pending?.type??"",ended:run?.day===30,playing,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):"",ranking:rankingPreview()};
     globalThis.campaignHud=hud;
     window.dispatchEvent(new CustomEvent("campaign:hud",{detail:hud}));
   }
@@ -377,33 +377,44 @@
   function gameplay(){
     const pending=run.pending;
     if(!pending){panel.innerHTML="";return;}
-    const situation=safeNarrative(pending.observation??pending.impact);
+    const situation=safeNarrative(pending.observation??pending.impact), key=state.runId+":"+pending.day;
+    const options=eventCopy.get(key)?.options??pending.options;
+    if(status?.deepseek_configured&&!eventCopy.has(key)){
+      eventCopy.set(key,null);
+      void api(`/runs/${state.runId}/events/${pending.day}?ai=true`,{}).then(copy=>{
+        if(copy.source!=="deepseek")return;
+        eventCopy.set(key,copy);
+        if(key!==state.runId+":"+run?.pending?.day)return;
+        const details=new Map(copy.options.map(([id,,detail])=>[id,detail]));
+        for(const button of panel.querySelectorAll("[data-action=event]")){
+          const caption=button.querySelector("small"), detail=details.get(button.dataset.value);
+          if(caption&&detail)caption.textContent=narrative(detail);
+        }
+      }).catch(()=>{});
+    }
     panel.innerHTML=`<div class="event panel-body">
       <div class="event-heading"><span class="event-emblem">${draw(eventIllustrations[currentShot()]??"spark")}</span>
       ${prompt(safeNarrative(pending.title),situation)}</div>
-      <div class="choices">${pending.options.map(([id,title,tradeoff])=>choice("event",id,
+      <div class="choices">${options.map(([id,title,tradeoff])=>choice("event",id,
         `<i>${draw(eventActions[id]??"spark")}</i><span><b>${safeNarrative(title)}</b>${pending.strategy_track&&tradeoff?`<small>${safeNarrative(tradeoff)}</small>`:""}</span>`,
         "choose",undefined,disabled())).join("")}</div>
       ${alertBox()}</div>`;
   }
   function end(){
-    const rows=outcome?.ranking.map((row,i)=>`<li class="${row.you?"current":""}"><span>${i+1}</span><b>${safe(row.name)}</b><strong>${money(row.net)}</strong></li>`).join("");
-    const best=outcome?.best;
-    panel.innerHTML=heading(draw("book")+" 赛后复盘","")
-      +`<div class="panel-body"><div id="coach-output" class="inline-coach" aria-live="polite">${coachMarkup()}</div>
-      ${rows?`<details class="review-ranking"><summary>同场策略对照</summary><ol class="rank">${rows}</ol></details>`:""}
-      ${alertBox()}<div class="footer">${choice("review",undefined,"查看漏斗","ghost")}
-      ${best?choice("replay",undefined,"带着一项改动复投 →","primary"):problem?choice("results",undefined,"重试排行","ghost"):""}</div>
-      <div class="footer">${choice("share",undefined,draw("paper")+" 带着复盘去知乎","ghost")}${choice("new",undefined,"换商品开新局","ghost")}</div></div>`;
+    panel.innerHTML=heading("赛后复盘","")
+      +`<div class="panel-body recap"><div id="coach-output" class="inline-coach" aria-live="polite">${coachMarkup()}</div>
+      <div class="footer recap-actions"><a class="ghost" id="share-zhihu" href="https://zhuanlan.zhihu.com/write" target="_blank" rel="noopener">${draw("paper")} 去知乎发布</a>
+        ${choice("new",undefined,"新开一局","primary")}</div>
+      <p id="share-status" class="micro" role="status" hidden></p>
+      <textarea id="share-fallback" aria-label="可复制的复盘草稿" readonly hidden></textarea></div>`;
   }
   function coachMarkup(){
-    if(!coachResult)return coachLoading?'<p class="micro">正在回看你的策略选择…</p>':choice("coach",undefined,"重试生成复盘","ghost");
-    const {rounds=[],lessons={},observation,experiment,evidence_check,source}=coachResult;
-    return `<small class="coach-source">${source==="deepseek"?"AI 教练 · 同局对照":"同局对照"}</small>
-      <p>${safeNarrative(observation)}</p><ol class="coach-rounds">${rounds.map(row=>`<li><details>
-      <summary><small>第 ${row.day} 天</small><b>${row.played.id===row.suggested.id?"保持":"改选"} · ${safeNarrative(row.suggested.title)}</b></summary>
-      <p><small>${safeNarrative(row.event)}</small>${safeNarrative(lessons[row.day]??row.suggested.detail)}${row.delta>0?` 本局三天利润多 ${money(row.delta,2)}。`:""}</p></details></li>`).join("")}</ol>
-      ${experiment?`<p><b>下一局</b> ${safeNarrative(experiment)}</p>`:""}${evidence_check?`<p class="micro">${safeNarrative(evidence_check)}</p>`:""}`;
+    if(!coachResult)return `<p class="micro">${coachLoading?"正在整理这局的关键选择…":"30 天结束。可以分享本局结果，或开启新赛局。"}</p>`;
+    const {rounds=[],lessons={},experiment}=coachResult;
+    return `<ol class="coach-rounds">${rounds.map(row=>`<li><small>第 ${row.day} 天 · ${safeNarrative(row.event)}</small>
+      <b>${row.played.id===row.suggested.id?"继续":"可以改成"} · ${safeNarrative(row.suggested.title)}</b>
+      <p>${safeNarrative(lessons[row.day]??row.suggested.detail)}</p></li>`).join("")}</ol>
+      ${experiment?`<p class="recap-next"><b>下局可试</b><br>${safeNarrative(experiment)}</p>`:""}`;
   }
   function score(){
     el("day").textContent=String(run?.pending?.day??run?.day??0).padStart(2,"0");
@@ -725,62 +736,32 @@
     if(run.day>oldDay)animate();
     schedule();
   }
-  async function results(){
-    void coach();
-    try{
-      outcome=await api(`/runs/${state.runId}/review`);
-      if(!state.records.some(row=>row.id===run.id)){
-        state.records=[{id:run.id,title:state.product.title,net:Number(run.ledger.pretax_contribution)},...state.records].slice(0,12);
-      }
-    }catch{problem="同场策略对照暂时未能返回。";}
-    render();
-  }
-  function switchMatch(same){
-    const previous=state, best=outcome?.best, retained=run;
-    state={...fresh(),deck:previous.deck,records:previous.records,speed:previous.speed};
-    run=null;outcome=null;pricing=null;coachResult=null;coachLoading=false;
-    evidenceResult=null;problem="";playing=false;clearTimeout(clock);pricingVersion++;taskData=null;briefRequest=null;
-    if(same&&best){
-      const p=best.plan;
-      Object.assign(state,{product:previous.product,view:4,maxView:4,replay:{runId:retained.id,decisions:retained.decisions},
-        persona:p.persona,pitch:p.pitch,replayPitchCopy:p.pitch_copy,wording:p.wording,price:Number(p.price),route:p.route,tasks:p.tasks??{},seed:p.seed,manual:true});
-      render({focus:true});void getTasks(!Object.keys(state.tasks).length);
-    }else{
-      personas=[];render({focus:true});
-      const nextMatch=state;
-      void api("/products").then(deck=>{
-        if(state!==nextMatch||state.view!==0||state.product||shuffling)return;
-        state.deck=deck;render();
-      }).catch(()=>{});
+  function results(){
+    if(!state.records.some(row=>row.id===run.id)){
+      state.records=[{id:run.id,title:state.product.title,net:Number(run.ledger.pretax_contribution)},...state.records].slice(0,12);
+      save();
     }
+    void coach();
+  }
+  function switchMatch(){
+    const {deck,records,speed}=state;
+    state={...fresh(),deck,records,speed};
+    run=null;pricing=null;coachResult=null;coachLoading=false;eventCopy.clear();
+    problem="";playing=false;clearTimeout(clock);pricingVersion++;taskData=null;briefRequest=null;
+    personas=[];render({focus:true});
+    const nextMatch=state;
+    void api("/products").then(deck=>{
+      if(state!==nextMatch||state.view!==0||state.product||shuffling)return;
+      state.deck=deck;render();
+    }).catch(()=>{});
   }
   function openDialog(mode){
-    const title={help:"美国营销训练",leaderboard:"排行榜",review:"本局营销漏斗",custom:"自定义商品",share:"带着复盘去知乎"}[mode];
+    const title={help:"美国营销训练",leaderboard:"排行榜",custom:"自定义商品"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
-    if(mode==="share"&&run?.day===30)content=`<label class="share-label">发布前可编辑<textarea id="share-draft" rows="11">${safe(shareDraft())}</textarea></label>
-      <div class="footer share-actions">${choice("copy-share",undefined,"复制复盘","primary")}
-      <a href="https://www.zhihu.com/" target="_blank" rel="noopener noreferrer">打开知乎 ↗</a><span id="copy-status" role="status"></span></div>`;
-    if(mode==="review"&&run){
-      const f=run.funnel, lesson=run.pricing_feedback;
-      content=`<div class="funnel">${[["发现",f.discovered],["访问",f.clicked],["加购",f.own_added_to_cart],["成交",f.own_units]].map(([label,n])=>{
-        const share=f.discovered?Math.min(100,n/f.discovered*100):0;
-        return `<div><small>${label}</small><span class="funnel-track" aria-hidden="true"><i style="--fill:${share}%"></i></span><strong>${fmt(n)}</strong></div>`;
-      }).join("")}</div>
-        ${lesson?`<div class="note">按初始售价 ${dollars(lesson.initial_price)}，每单贡献为 ${dollars(lesson.contribution_before_ads)}。已扣进货、履约和结账费，广告费另计。</div>`:""}
-        <div class="note">利润为扣商品、履约、平台费和广告后的税前贡献。当前客群是教学设定，采纳 AI 建议前先核验当地数据或同条件对照。</div>
-        <div class="footer">${status?.zhihu_configured?choice("evidence",undefined,evidenceLoading?"搜索中…":"查知乎经验","ghost",undefined,evidenceLoading?"disabled":""):""}</div>
-        <div id="review-sources" aria-live="polite"></div>`;
-    }
     el("dialog-content").innerHTML=`<div class="modal-head"><h2>${title}</h2>${choice("close",undefined,draw("close"),"quiet",undefined,'aria-label="关闭"')}</div>${content}`;
-    if(el("review-sources")&&evidenceResult){
-      const rows=evidenceResult.sources??[];
-      el("review-sources").innerHTML=rows.length?`<div class="note">知乎经验 · 定性资料</div><ul class="modal-list evidence-links">${rows.slice(0,4).map(row=>
-        `<li><a href="${safe(row.url)}" target="_blank" rel="noopener noreferrer">${safe(row.title)} ↗</a>${row.excerpt?`<small>${safe(row.excerpt)}</small>`:""}</li>`).join("")}</ul>`:
-        `<p class="note">${evidenceResult.error?"本次没有取到知乎资料。":"本次没有找到相关内容。"}</p>`;
-    }
     dialog.dataset.mode=mode;
     if(!dialog.open)dialog.showModal();
   }
@@ -862,11 +843,10 @@
     const rounds=coachResult?.rounds?.map(row=>
       `第 ${row.day} 天 · ${narrative(row.event)}，我选择「${narrative(row.played.title)}」。同状态重跑三天，「${narrative(row.suggested.title)}」的利润变化为 ${signed(row.delta)}。`);
     const choices=rounds??(run.decision_log??[]).map(row=>`第 ${row.day} 天 · ${narrative(row.event)}，我选择「${narrative(row.choice)}」。`);
-    const comparison=outcome?.best?`\n同场对照 · ${narrative(outcome.best.note)}，30 天利润变化为 ${signed(outcome.best.delta)}。`:"";
     return [`在美国推广${title}，怎么验证这个营销策略？`,
       `我在 GoGlobal 做了 30 天营销训练，目标客群是${crowd}，定价 ${money(state.price,2)}，主打「${state.wording||run?.selected_pitch||personas[state.pitch]?.pitch||"本局选定卖点"}」。`,
       `训练结果 · ${fmt(run.funnel.own_units)} 单，净利润 ${money(run.ledger.pretax_contribution,2)}，投放 ${money(run.ledger.promotion_usd,2)}。`,
-      ...choices,comparison,
+      ...choices,
       `仍想请教 · ${narrative(coachResult?.experiment)||"如果在美国实际小额测试，你会先验证卖点、客群还是预算？"} 哪些条件会改变这个判断？欢迎分享有对照或数据支持的经验。`,
       "以上为本局训练结果。"].filter(Boolean).join("\n\n");
   }
@@ -886,16 +866,6 @@
         if(el("coach-output"))el("coach-output").innerHTML=coachMarkup();
       }
     }
-  }
-  async function sources(){
-    const id=state.runId;
-    if(evidenceLoading||!id)return;
-    evidenceLoading=true;openDialog("review");
-    try{
-      const reply=await api(`/runs/${id}/evidence`,{});
-      if(state.runId===id)evidenceResult=reply;
-    }catch{if(state.runId===id)evidenceResult={error:true};}
-    finally{evidenceLoading=false;if(dialog.open&&dialog.dataset.mode==="review")openDialog("review");}
   }
   async function boot(){
     if(booting)return booting;
@@ -934,14 +904,7 @@
     }
     if(action==="intro"){void enterGame();return;}
     if(action==="zhihu-login"){void signIn();return;}
-    if(["review","custom","share"].includes(action)){openDialog(action);return;}
-    if(action==="copy-share"){
-      const draft=el("share-draft");
-      const feedback=el("copy-status");
-      Promise.resolve().then(()=>navigator.clipboard.writeText(draft.value)).then(()=>{feedback.textContent="已复制";}).catch(()=>{
-        draft.focus();draft.select();feedback.textContent="文字已选中，可手动复制。";
-      });return;
-    }
+    if(action==="custom"){openDialog("custom");return;}
     if(action==="close"){dialog.close();return;}
     if(fromFile)return;
     switch(action){
@@ -982,14 +945,23 @@
       case "start":void begin();break;
       case "toggle":playing=!playing;render();schedule();break;
       case "event":playing=true;void advance(value);break;
-      case "replay":switchMatch(true);break;
-      case "new":switchMatch(false);break;
-      case "results":void results();break;
-      case "coach":void coach();break;
-      case "evidence":void sources();break;
+      case "new":switchMatch();break;
     }
   }
-  document.addEventListener("click",clicks);
+  document.addEventListener("click",event=>{
+    if(event.target.closest("#share-zhihu")){
+      const text=shareDraft(), note=el("share-status"), fallback=el("share-fallback");
+      note.hidden=false;
+      Promise.resolve().then(()=>navigator.clipboard.writeText(text)).then(()=>{
+        note.textContent="复盘已复制，到知乎编辑页粘贴即可。";
+      }).catch(()=>{
+        fallback.value=text;fallback.hidden=false;fallback.select();
+        note.textContent="请复制下面的草稿，再到知乎编辑页粘贴。";
+      });
+      return;
+    }
+    clicks(event);
+  });
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&rankingOpen){event.preventDefault();closeLeaderboard();}
   });
@@ -1068,7 +1040,7 @@
   // Browsers block module imports from file URLs. The local bundle uses the same scene source.
   const scene=document.createElement("script");
   if(!fromFile)scene.type="module";
-  scene.src=fromFile?"./campaign-local-preview.js":"./campaign-scene.mjs?v=33";
+  scene.src=fromFile?"./campaign-local-preview.js?v=2":"./campaign-scene.mjs?v=34";
   document.head.append(scene);
   void fetchRanking();
   if(!fromFile)void boot();
