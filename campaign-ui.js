@@ -447,10 +447,8 @@
       +`<div class="panel-body recap">${awards.length?`<div class="skin-award" role="status">${draw("trophy")}<div><b>解锁新店铺</b><span>${awards.map(id=>storefronts[id]).join("、")}</span></div></div>`:""}
       ${goal?`<p class="recap-skin-goal"><b>下一目标</b> ${goal.rule} <small>${goal.progress}</small></p>`:""}
       <div id="coach-output" class="inline-coach" aria-live="polite">${coachMarkup()}</div>
-      <div class="footer recap-actions"><a class="ghost" id="share-zhihu" href="https://zhuanlan.zhihu.com/write" target="_blank" rel="noopener">${draw("paper")} 去知乎发布</a>
-        ${choice("new",undefined,"新开一局","primary")}</div>
-      <p id="share-status" class="micro" role="status" hidden></p>
-      <textarea id="share-fallback" aria-label="可复制的复盘草稿" readonly hidden></textarea></div>`;
+      <div class="footer recap-actions">${choice("share-zhihu",undefined,`${draw("paper")} 去知乎发布`,"ghost",undefined,'aria-haspopup="dialog"')}
+        ${choice("new",undefined,"新开一局","primary")}</div></div>`;
   }
   function coachMarkup(){
     if(!coachResult)return `<p class="micro">${coachLoading?"正在整理这局的关键选择…":"30 天结束。可以分享本局结果，或开启新赛局。"}</p>`;
@@ -815,12 +813,14 @@
     }).catch(()=>{});
   }
   function openDialog(mode){
-    const title={help:"美国营销训练",leaderboard:"排行榜",custom:"自定义商品"}[mode];
+    const title={help:"美国营销训练",leaderboard:"排行榜",custom:"自定义商品",share:"知乎发布草稿"}[mode];
     let content="";
     if(mode==="custom")content=productForm();
     if(mode==="help")content='<ol class="lesson-path"><li><span>1</span><div><b>做四个决定</b><small>选商品、客群、卖点和价格</small></div></li><li><span>2</span><div><b>应对市场变化</b><small>美国赛场推进 30 天，事件来时暂停</small></div></li><li><span>3</span><div><b>用同场重跑做复盘</b><small>查看利润、换一个策略、再跑一局</small></div></li></ol>';
     if(mode==="leaderboard")content=leaderboardMarkup();
-    el("dialog-content").innerHTML=`<div class="modal-head"><h2>${title}</h2>${choice("close",undefined,draw("close"),"quiet",undefined,'aria-label="关闭"')}</div>${content}`;
+    if(mode==="share")content=shareMarkup();
+    el("dialog-content").innerHTML=`<div class="modal-head"><h2 id="dialog-title">${title}</h2>${choice("close",undefined,draw("close"),"quiet",undefined,'aria-label="关闭"')}</div>${content}`;
+    dialog.setAttribute("aria-labelledby","dialog-title");
     dialog.dataset.mode=mode;
     if(!dialog.open)dialog.showModal();
   }
@@ -898,16 +898,46 @@
     render();
   }
   function shareDraft(){
-    const title=state.product?.title||"这个商品", crowd=persona()?.label||"本局目标客群";
-    const rounds=coachResult?.rounds?.map(row=>
-      `第 ${row.day} 天 · ${narrative(row.event)}，我选择「${narrative(row.played.title)}」。同状态重跑三天，「${narrative(row.suggested.title)}」的利润变化为 ${signed(row.delta)}。`);
-    const choices=rounds??(run.decision_log??[]).map(row=>`第 ${row.day} 天 · ${narrative(row.event)}，我选择「${narrative(row.choice)}」。`);
-    return [`在美国推广${title}，怎么验证这个营销策略？`,
-      `我在 GoGlobal 做了 30 天营销训练，目标客群是${crowd}，定价 ${money(state.price,2)}，主打「${state.wording||run?.selected_pitch||personas[state.pitch]?.pitch||"本局选定卖点"}」。`,
-      `训练结果 · ${fmt(run.funnel.own_units)} 单，净利润 ${money(run.ledger.pretax_contribution,2)}，投放 ${money(run.ledger.promotion_usd,2)}。`,
-      ...choices,
-      `仍想请教 · ${narrative(coachResult?.experiment)||"如果在美国实际小额测试，你会先验证卖点、客群还是预算？"} 哪些条件会改变这个判断？欢迎分享有对照或数据支持的经验。`,
-      "以上为本局训练结果。"].filter(Boolean).join("\n\n");
+    const product=state.product?.title||"这个商品", crowd=persona()?.label;
+    const pitch=run.selected_pitch||state.wording;
+    const price=run.pricing_feedback?.initial_price??state.price;
+    const setup=[crowd&&`目标客群是${crowd}`,price>0&&`售价设为 ${money(price,2)}`,pitch&&`主打「${pitch}」`].filter(Boolean);
+    const choices=(run.decision_log??[]).map(row=>`第 ${row.day} 天 · ${narrative(row.event)}，我选择「${narrative(row.choice)}」。`);
+    const strongest=(coachResult?.rounds??[]).reduce((best,row)=>row.delta>(best?.delta??0)?row:best,null);
+    const contrast=strongest&&`我还回到第 ${strongest.day} 天，用同样的起始条件重跑。相比我选的「${narrative(strongest.played.title)}」，「${narrative(strongest.suggested.title)}」在接下来三天多赚 ${money(strongest.delta,2)}。`;
+    const experiment=narrative(coachResult?.experiment).trim().replace(/[。！？.!?]+$/u,"");
+    const body=[`我用 GoGlobal 练习在美国推广${product}，跑了一场 30 天的营销训练。${setup.length?`开局${setup.join("，")}。`:""}`,
+      `这局成交 ${fmt(run.funnel.own_units)} 单，投放花费 ${money(run.ledger.promotion_usd,2)}，净利润 ${money(run.ledger.pretax_contribution,2)}。`,
+      choices.length&&`遇到市场变化时，我是这样选的\n${choices.join("\n")}`,
+      contrast,
+      `${experiment?`下一轮想做个对照，${experiment}。`:""}如果到了真实的美国市场，你会怎样用小预算验证？会优先看订单、转化率还是每单利润？欢迎结合你的实战场景分享。`,
+      "文中数字来自 GoGlobal 的教学情景。"].filter(Boolean).join("\n\n");
+    return {title:`在美国怎么推广${product}？我的 30 天营销复盘`,body};
+  }
+  function shareMarkup(){
+    const generated=shareDraft(), edited=state.shareDraft?.runId===run.id?state.shareDraft:{};
+    const field=(id,label,input)=>`<div class="share-field">
+      <div class="share-field-head"><label for="share-${id}">${label}</label>${choice("copy-share",id,`复制${label}`,"quiet")}</div>${input}</div>`;
+    return `<div class="share-draft">
+      ${field("title","标题",`<textarea id="share-title" data-share-field="title" rows="2">${safe(edited.title??generated.title)}</textarea>`)}
+      ${field("body","正文",`<textarea id="share-body" data-share-field="body" rows="10">${safe(edited.body??generated.body)}</textarea>`)}
+      <p id="share-copy-status" role="status">把标题和正文分别复制到知乎编辑器。</p>
+      <a class="primary share-open" href="https://zhuanlan.zhihu.com/write" target="_blank" rel="noopener">打开知乎编辑器 ${draw("arrow")}</a>
+    </div>`;
+  }
+  async function copyShare(field){
+    const input=el(`share-${field}`), note=el("share-copy-status");
+    const label=field==="title"?"标题":"正文";
+    if(!input||!note)return;
+    if(!input.value.trim()){note.textContent=`请先填写${label}。`;input.focus();return;}
+    try{
+      await navigator.clipboard.writeText(field==="title"?input.value.replace(/\s*\n\s*/g," "):input.value);
+      note.textContent=`${label}已复制，可到知乎粘贴。`;
+    }catch{
+      if(!input.isConnected||!dialog.open)return;
+      input.focus();input.select();
+      note.textContent=`已选中${label}，请手动复制。`;
+    }
   }
   async function coach(){
     const current=state.runId;
@@ -916,7 +946,12 @@
     if(el("coach-output"))el("coach-output").innerHTML=coachMarkup();
     try{
       const reply=await api(`/runs/${current}/coach`,{});
-      if(state.runId===current)coachResult=reply;
+      if(state.runId===current){
+        coachResult=reply;
+        const body=el("share-body");
+        const edited=state.shareDraft?.runId===current&&state.shareDraft.body!==undefined;
+        if(dialog.open&&dialog.dataset.mode==="share"&&body&&document.activeElement!==body&&!edited)body.value=shareDraft().body;
+      }
     }catch{
       if(state.runId===current)coachResult=null;
     }finally{
@@ -1009,23 +1044,12 @@
       case "start":void begin();break;
       case "toggle":playing=!playing;render();schedule();break;
       case "event":playing=true;void advance(value);break;
+      case "share-zhihu":if(run?.day===30)openDialog("share");break;
+      case "copy-share":if(value==="title"||value==="body")void copyShare(value);break;
       case "new":switchMatch();break;
     }
   }
-  document.addEventListener("click",event=>{
-    if(event.target.closest("#share-zhihu")){
-      const text=shareDraft(), note=el("share-status"), fallback=el("share-fallback");
-      note.hidden=false;
-      Promise.resolve().then(()=>navigator.clipboard.writeText(text)).then(()=>{
-        note.textContent="复盘已复制，到知乎编辑页粘贴即可。";
-      }).catch(()=>{
-        fallback.value=text;fallback.hidden=false;fallback.select();
-        note.textContent="请复制下面的草稿，再到知乎编辑页粘贴。";
-      });
-      return;
-    }
-    clicks(event);
-  });
+  document.addEventListener("click",clicks);
   document.addEventListener("keydown",event=>{
     if(event.key==="Escape"&&rankingOpen){event.preventDefault();closeLeaderboard();}
   });
@@ -1035,6 +1059,13 @@
     }
   });
   window.addEventListener("campaign:counter-clear",()=>{leavingCounter=false;updateShelf();});
+  dialog.addEventListener("input",event=>{
+    const field=event.target.dataset.shareField;
+    if((field!=="title"&&field!=="body")||run?.day!==30)return;
+    if(state.shareDraft?.runId!==run.id)state.shareDraft={runId:run.id};
+    state.shareDraft[field]=event.target.value;
+    save();
+  });
   dialog.addEventListener("submit",event=>{
     if(event.target.id!=="product-form")return;
     event.preventDefault();
