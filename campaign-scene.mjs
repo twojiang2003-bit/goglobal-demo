@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=23";
+import {mountStore} from "./campaign-store.mjs?v=24";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};

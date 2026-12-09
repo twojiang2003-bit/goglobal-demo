@@ -1040,6 +1040,37 @@ def repeat(plan, decisions, through=HORIZON, *, profiles=None, schedule=None, ev
     return world
 
 
+FLAGSHIP_LIFT_CENTS = 100000
+
+
+def achievement_progress(rows):
+    profitable = [(product, lift) for net, product, lift in rows if net > 0]
+    products = {product for product, _ in profitable if product}
+    best_lift = max((lift for _, lift in profitable if lift is not None), default=None)
+    unlocked = ["main"]
+    if rows:
+        unlocked.append("brick")
+    if profitable:
+        unlocked.append("diner")
+    if len(products) >= 2 and best_lift is not None and best_lift >= FLAGSHIP_LIFT_CENTS:
+        unlocked.append("flagship")
+    return {"unlocked": unlocked, "completed": len(rows), "best_net": max((net for net, _, _ in rows), default=None),
+            "profitable_products": len(products), "best_lift": best_lift, "target_lift": FLAGSHIP_LIFT_CENTS}
+
+
+def cosmetic_record(campaign, profit):
+    product = campaign.plan.product
+    name = product.market_item or product.title
+    identity = re.sub(r"[^\w]|_", "", name.casefold()) or name.casefold().strip()
+    identity = blake2s(identity.encode(), digest_size=16).hexdigest()
+    if profit <= 0 or not any(action != "hold" for action in campaign.decisions.values()):
+        return identity, None if profit <= 0 else 0
+    same_market = repeat(campaign.plan, {}, profiles=campaign.profiles, schedule=campaign.schedule,
+                         event_rules=campaign.event_rules)
+    baseline = totals(same_market)["ledger"]["pretax_contribution"]
+    return identity, round((profit - baseline) * 100)
+
+
 PRICE_TEST_DAYS = 5
 PRICE_TEST_BUDGET = 50
 
@@ -1483,6 +1514,11 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
             conn.execute("ALTER TABLE us_training_scores ADD COLUMN IF NOT EXISTS avatar TEXT")
         elif "avatar" not in {row[1] for row in conn.execute("PRAGMA table_info(us_training_scores)")}:
             conn.execute("ALTER TABLE us_training_scores ADD COLUMN avatar TEXT")
+        for column, kind in (("achievement_product", "TEXT"), ("achievement_lift", "BIGINT")):
+            if database_url:
+                conn.execute(f"ALTER TABLE us_training_scores ADD COLUMN IF NOT EXISTS {column} {kind}")
+            elif column not in {row[1] for row in conn.execute("PRAGMA table_info(us_training_scores)")}:
+                conn.execute(f"ALTER TABLE us_training_scores ADD COLUMN {column} {kind}")
         conn.execute("CREATE INDEX IF NOT EXISTS us_training_scores_rank ON us_training_scores(net_cents DESC, orders DESC, player)")
         conn.execute("CREATE TABLE IF NOT EXISTS us_training_opening_usage (day TEXT PRIMARY KEY, calls INTEGER NOT NULL)")
 
@@ -1550,6 +1586,18 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         token, _, signature = request.cookies.get(guest_cookie, "").partition(".")
         return token if public_origin and len(token) == 32 and hmac.compare_digest(
             signature.encode(), guest_signature(token).encode()) else None
+
+    def progress(request, conn=None):
+        def read(connection):
+            rows = connection.execute("""SELECT s.net_cents, s.achievement_product, s.achievement_lift
+                FROM us_training_scores s JOIN owners o ON o.id = 'us_training_runs:' || s.run_id
+                WHERE o.body = ?""", (request.state.principal.name,)).fetchall()
+            return achievement_progress(rows)
+
+        if conn is not None:
+            return read(conn)
+        with store.db() as connection:
+            return read(connection)
 
     oauth_origin = direct_origin or public_origin
     zhihu_profile, login_configured = install_zhihu_login(app, oauth_origin, origin_secret, guest_token)
@@ -1699,7 +1747,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
                 "zhihu_configured": bool(os.getenv("ZHIHU_ACCESS_SECRET")),
                 "jev_configured": bool(os.getenv("OPENROUTER_API_KEY")), "studio_scenes": 3,
                 "zhihu_login_origin": oauth_origin if login_configured() else None,
-                "zhihu_profile": zhihu_profile(request)}
+                "zhihu_profile": zhihu_profile(request), "achievements": progress(request)}
 
     @lru_cache(maxsize=2)
     def ranking_snapshot(_time_slot):
@@ -1792,7 +1840,11 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
 
     @app.get("/v1/training/runs/{key}")
     def fetch(key: str, request: Request):
-        return response(key, TrainingRun.model_validate_json(original(key, request)))
+        campaign = TrainingRun.model_validate_json(original(key, request))
+        output = response(key, campaign)
+        if campaign.world.current_day == HORIZON:
+            output["achievements"] = progress(request)
+        return output
 
     @app.post("/v1/training/runs/{key}/events/{day}")
     def event_advice(key: str, day: int, request: Request, ai: bool = False):
@@ -1825,24 +1877,31 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
             campaign.decisions[day] = body.action
         campaign.world = advance_world(campaign.world, campaign.plan, campaign.decisions, schedule, campaign.event_rules)
         check_market(campaign)
+        finished = campaign.world.current_day == HORIZON
+        if finished:
+            result = totals(campaign.world)
+            ledger = result["ledger"]
+            product, lift = cosmetic_record(campaign, ledger["pretax_contribution"])
         with store.db(write=True) as conn:
             changed = conn.execute("UPDATE us_training_runs SET body=? WHERE id=? AND body=?",
                                    (campaign.model_dump_json(), key, raw)).rowcount
             if not changed:
                 raise HTTPException(409, "当前日期已经变化")
-            if campaign.world.current_day == HORIZON:
-                result = totals(campaign.world)
+            if finished:
                 profile = zhihu_profile(request)
                 player = profile["name"] if profile else "玩家 " + blake2s(key.encode(), digest_size=4).hexdigest()[:6].upper()
                 avatar = zhihu_avatar(profile.get("avatar")) if profile else ""
-                ledger = result["ledger"]
-                conn.execute("""INSERT INTO us_training_scores (run_id, player, net_cents, orders, spend_cents, avatar)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
+                conn.execute("""INSERT INTO us_training_scores
+                    (run_id, player, net_cents, orders, spend_cents, avatar, achievement_product, achievement_lift)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                              (key, player, round(ledger["pretax_contribution"] * 100), result["funnel"]["own_units"],
-                              round(ledger["promotion_usd"] * 100), avatar or None))
-        if campaign.world.current_day == HORIZON:
+                              round(ledger["promotion_usd"] * 100), avatar or None, product, lift))
+                achievements = progress(request, conn)
+        output = response(key, campaign)
+        if finished:
             ranking_snapshot.cache_clear()
-        return response(key, campaign)
+            output["achievements"] = achievements
+        return output
 
     def ended(key, request):
         campaign = TrainingRun.model_validate_json(original(key, request))

@@ -38,8 +38,8 @@
   };
   const draw=name=>'<svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inkIcons[name]+'</svg>';
   const stepIcons=["box","people","spark","tag","plan"];
-  const skinButtons=[...document.querySelectorAll(".intro-skins button")];
-  const skins=skinButtons.map(button=>button.dataset.value);
+  const storefronts={main:"主街商铺",brick:"布鲁克林红砖",diner:"加州公路餐吧",flagship:"曼哈顿旗舰店"};
+  const firstProgress={unlocked:["main"],completed:0,best_net:null,profitable_products:0,best_lift:null};
   const fresh=()=>({view:0,maxView:0,skin:"main",product:null,deck:[],persona:"head",pitch:0,pitchBrief:null,wording:"",price:null,manual:false,
     route:"steady",tasks:{},seed:crypto.getRandomValues(new Uint32Array(1))[0],runId:null,replay:null,records:[],speed:2});
   function load(){
@@ -61,13 +61,12 @@
     state.pitchBrief=null;
   }
   const entryUrl=new URL(location.href);
-  const requestedSkin=entryUrl.searchParams.get("skin");
-  if(!state.runId&&skins.includes(requestedSkin))state.skin=requestedSkin;
+  let requestedSkin=entryUrl.searchParams.get("skin");
   if(requestedSkin&&entryUrl.protocol!=="file:"){
     entryUrl.searchParams.delete("skin");
     history.replaceState(null,"",entryUrl);
   }
-  if(!skins.includes(state.skin))state.skin=skins[0];
+  if(!unlockedSkins().includes(state.skin))state.skin="main";
   const rankKey="goglobal.rank.cache.v1";
   let ranking=null, rankRequest=null, rankSlow=false;
   let rankingOpen=false, rankingTrigger;
@@ -91,6 +90,34 @@
   const plannedSpend=()=>Object.values(state.tasks).reduce((total,task)=>total+Number(task.budget),0);
   const planAllowed=()=>Object.keys(state.tasks).length>0&&plannedSpend()>0&&plannedSpend()<=cap;
   const save=()=>{try{localStorage.setItem(key,JSON.stringify(state));}catch{}};
+  function unlockedSkins(){
+    const unlocked=state.achievements?.unlocked;
+    return Object.keys(storefronts).filter(id=>id==="main"||Array.isArray(unlocked)&&unlocked.includes(id));
+  }
+  function acceptAchievements(latest, afterGame=false){
+    if(!Array.isArray(latest?.unlocked))return;
+    const prior=unlockedSkins();
+    state.achievements=latest;
+    const unlocked=unlockedSkins();
+    if(afterGame){
+      const awarded=unlocked.filter(id=>!prior.includes(id));
+      if(awarded.length)state.lastAwards=awarded;
+    }
+    if(!unlocked.includes(state.skin))state.skin="main";
+    if(!state.runId&&unlocked.includes(requestedSkin))state.skin=requestedSkin;
+    requestedSkin=null;
+    save();
+  }
+  function skinGoal(){
+    const {completed,best_net,profitable_products,best_lift,target_lift}=state.achievements??firstProgress;
+    const unlocked=unlockedSkins();
+    if(!unlocked.includes("brick"))return {name:"布鲁克林红砖",rule:"完成首局 30 天",progress:`${completed}/1 局`};
+    if(!unlocked.includes("diner"))return {name:"加州公路餐吧",rule:"单局净利润为正",progress:`最佳 ${money(best_net,2)}`};
+    if(!unlocked.includes("flagship"))return {name:"曼哈顿旗舰店",
+      rule:`用两款商品分别盈利，其中一局比不调整策略多赚 ${money(target_lift/100)}`,
+      progress:`${Math.min(profitable_products,2)}/2 款盈利 · 最佳策略增益 ${money(Math.max(0,best_lift??0)/100,2)}`};
+    return null;
+  }
   const persona=()=>personas.find(item=>item.id===state.persona);
   const appearance=row=>["female","male"].includes(row.look)?row.look:"neutral";
   const concepts=[[/开罐|消音器|开瓶|夹扣|opener|clip/i,"clip"],[/杯|水瓶|bottle/i,"bottle"],[/灯|lamp/i,"lamp"],[/收纳包|pouch/i,"pouch"]];
@@ -414,8 +441,12 @@
       ${alertBox()}</div>`;
   }
   function end(){
+    const awards=(state.lastAwards??[]).filter(id=>unlockedSkins().includes(id));
+    const goal=skinGoal();
     panel.innerHTML=heading("赛后复盘","")
-      +`<div class="panel-body recap"><div id="coach-output" class="inline-coach" aria-live="polite">${coachMarkup()}</div>
+      +`<div class="panel-body recap">${awards.length?`<div class="skin-award" role="status">${draw("trophy")}<div><b>解锁新店铺</b><span>${awards.map(id=>storefronts[id]).join("、")}</span></div></div>`:""}
+      ${goal?`<p class="recap-skin-goal"><b>下一目标</b> ${goal.rule} <small>${goal.progress}</small></p>`:""}
+      <div id="coach-output" class="inline-coach" aria-live="polite">${coachMarkup()}</div>
       <div class="footer recap-actions"><a class="ghost" id="share-zhihu" href="https://zhuanlan.zhihu.com/write" target="_blank" rel="noopener">${draw("paper")} 去知乎发布</a>
         ${choice("new",undefined,"新开一局","primary")}</div>
       <p id="share-status" class="micro" role="status" hidden></p>
@@ -515,10 +546,18 @@
     const target=button.querySelector(".intro-label");
     if(target.textContent!==label)target.textContent=label;
     button.disabled=entering;
-    for(const skin of skinButtons){
-      skin.setAttribute("aria-pressed",String(skin.dataset.value===state.skin));
-      skin.disabled=entering;
+    const grid=$(".intro-skins"), unlocked=unlockedSkins();
+    grid.hidden=unlocked.length<2;
+    const markup=unlocked.map(id=>choice("skin",id,storefronts[id],"",id===state.skin,entering?"disabled":"")).join("");
+    if(grid.dataset.markup!==markup){
+      const focused=grid.contains(document.activeElement)?document.activeElement.dataset.value:null;
+      grid.innerHTML=markup;grid.dataset.markup=markup;
+      if(focused)grid.querySelector(`[data-value="${focused}"]`)?.focus({preventScroll:true});
     }
+    const goal=skinGoal(), hint=el("skin-goal");
+    const hintMarkup=goal?`<strong>下个店铺 · ${goal.name}</strong><span>${goal.rule}</span>${unlocked.length>1?`<small>${goal.progress}</small>`:""}`:"";
+    if(hint.dataset.markup!==hintMarkup){hint.innerHTML=hintMarkup;hint.dataset.markup=hintMarkup;}
+    hint.hidden=!goal;
     el("intro-status").textContent=entering?"正在准备赛场，首次打开可能需要一点时间。":problem||"";
   }
   async function enterGame(){
@@ -744,6 +783,7 @@
       busy=false;
     }
     if(run.day===30){
+      acceptAchievements(run.achievements,true);
       playing=false;render({focus:true});void results();void fetchRanking(true);
     } else if(run.pending&&!replayAction()){
       playing=false;render({focus:true});
@@ -761,8 +801,9 @@
     void coach();
   }
   function switchMatch(){
-    const {deck,records,speed,skin}=state;
-    state={...fresh(),deck,records,speed,skin:skins[(skins.indexOf(skin)+1)%skins.length]};
+    const {deck,records,speed,skin,achievements,lastAwards}=state;
+    const chosen=lastAwards?.at(-1)??skin;
+    state={...fresh(),deck,records,speed,achievements,skin:unlockedSkins().includes(chosen)?chosen:"main"};
     opening=true;
     run=null;pricing=null;coachResult=null;coachLoading=false;eventCopy.clear();
     problem="";playing=false;clearTimeout(clock);pricingVersion++;taskData=null;briefRequest=null;
@@ -896,6 +937,7 @@
       const hasChineseDeck=state.deck.length&&state.deck.every(item=>!item.trend||!/[A-Za-z]/.test(item.title));
       const [server,deck]=await Promise.all([api("/status"),hasChineseDeck&&(state.product||state.runId)?state.deck:api("/products")]);
       status=server;state.deck=deck;
+      const latest=server.achievements;
       if(state.product)await loadSegments(false);
       if(state.runId){
         try{run=await api(`/runs/${state.runId}`);}catch(error){
@@ -903,6 +945,7 @@
           state.runId=null;
         }
       }
+      acceptAchievements(run?.achievements??latest,run?.day===30);
       booted=true;$("#connection").textContent=status.engine+" · "+(status.deepseek_configured?"DeepSeek 可用":"引擎情景模式");
       if(!run)refinePersonas();
     }catch{problem="还没有连接上美国引擎。请重新连接。";}
@@ -921,7 +964,7 @@
       return;
     }
     if(action==="intro"){void enterGame();return;}
-    if(action==="skin"&&opening&&skins.includes(value)){
+    if(action==="skin"&&opening&&unlockedSkins().includes(value)){
       state.skin=value;paintIntro();subjectScene();save();return;
     }
     if(action==="zhihu-login"){void signIn();return;}
@@ -1061,7 +1104,7 @@
   // Browsers block module imports from file URLs. The local bundle uses the same scene source.
   const scene=document.createElement("script");
   if(!fromFile)scene.type="module";
-  scene.src=fromFile?"./campaign-local-preview.js?v=3":"./campaign-scene.mjs?v=35";
+  scene.src=fromFile?"./campaign-local-preview.js?v=4":"./campaign-scene.mjs?v=36";
   document.head.append(scene);
   void fetchRanking();
   if(!fromFile)void boot();

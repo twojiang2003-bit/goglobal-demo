@@ -7,8 +7,8 @@
   <link rel="icon" type="image/png" href="./goglobal-mark.png">
   <title>GoGlobal · 美国市场营销训练</title>
   <link rel="stylesheet" href="./campaign.css">
-  <link rel="stylesheet" href="./campaign-world.css?v=38">
-  <script defer src="./campaign-ui.js?v=33"></script>
+  <link rel="stylesheet" href="./campaign-world.css?v=39">
+  <script defer src="./campaign-ui.js?v=34"></script>
 </head>
 <body>
   <header class="nav">
@@ -40,11 +40,8 @@
             <div class="intro-actions" id="intro-actions">
               <span class="visually-hidden">世界市場 美国营销</span>
               <small id="intro-status" role="status"></small>
-              <div class="intro-skins" aria-label="店铺皮肤">
-                <button type="button" data-action="skin" data-value="main" aria-pressed="true">主街商铺</button>
-                <button type="button" data-action="skin" data-value="brick" aria-pressed="false">布鲁克林红砖</button>
-                <button type="button" data-action="skin" data-value="diner" aria-pressed="false">加州公路餐吧</button>
-              </div>
+              <div class="intro-skins" aria-label="已解锁的店铺" hidden></div>
+              <p id="skin-goal" class="skin-goal"></p>
               <button class="primary" id="intro-start" type="button" data-action="intro">
                 <span class="intro-label">开始游玩</span><span aria-hidden="true">→</span>
               </button>
