@@ -5,6 +5,7 @@ from collections import deque
 from contextlib import asynccontextmanager, contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, ROUND_CEILING
+from difflib import SequenceMatcher
 from functools import lru_cache
 from hashlib import blake2s
 import hmac
@@ -305,6 +306,8 @@ class SellingBenefit(Model):
     group: Literal["head", "core", "tail"]
     fact: Label
     benefit: Annotated[str, Field(min_length=7, max_length=22)]
+    outcome: Literal["portability", "storage", "comfort", "temperature", "capacity", "precision", "speed", "appearance",
+                     "cleaning", "compatibility", "safety", "use_flexibility", "routine", "other"] = "other"
 
 
 class ModelBrief(Model):
@@ -765,7 +768,7 @@ class TrainingRun(Model):
     event_schedule: dict[int, str] | None = None
     event_checkpoints: list[int] = Field(default_factory=list)
     opening_cases: list[OpeningCase] = Field(default_factory=list, max_length=6)
-    event_rules: Literal[1, 2, 3, 4] = 1
+    event_rules: Literal[1, 2, 3, 4, 5] = 1
     offered_actions: dict[int, list[EventAction]] = Field(default_factory=dict)
 
     @property
@@ -796,6 +799,15 @@ def market_signals(campaign, day):
         "budget_left": float(remaining), "visits_drop_pct": daily_drop_pct, "earlier_days": len(earlier),
         "daily_plan": float(planned_day(campaign.plan, day)[0]), "wallet": float(target_wallet(campaign.plan)),
     }
+
+
+ACTION_EFFECT = {
+    "boost": "increase_budget", "trim": "reduce_budget", "pause_spend": "reduce_budget",
+    "discount": "reduce_price", "intro_offer": "reduce_price",
+    "broaden": "change_audience", "retarget": "change_audience",
+    "broad_creative": "change_opening", "value_focus": "change_message", "evidence_led": "change_message",
+    "hold": "hold",
+}
 
 
 def strategic_options(campaign, event, day, signals):
@@ -837,7 +849,15 @@ def strategic_options(campaign, event, day, signals):
         ranked = sorted(candidates, key=lambda action: priorities.get(action, 0.0)
                         + (2.0 if action in actions else 0.0)
                         + (1.5 if action in suggested else 0.0) + rng.uniform(0, 3), reverse=True)
-        if campaign.event_rules >= 4:
+        if campaign.event_rules >= 5:
+            seen = {ACTION_EFFECT[action] for offered_day, options in campaign.offered_actions.items()
+                    if offered_day < day for action in options}
+            unseen = [action for action in ranked if ACTION_EFFECT[action] not in seen]
+            eligible = unseen or ranked
+            first = eligible[0] if eligible else None
+            second = next((action for action in unseen if ACTION_EFFECT[action] != ACTION_EFFECT[first]), None) if first else None
+            choices = [action for action in (first, second, "hold") if action]
+        elif campaign.event_rules == 4:
             recent = {action for offered_day, choices in campaign.offered_actions.items()
                       if offered_day < day for action in choices}
             families = {
@@ -883,6 +903,8 @@ def strategic_options(campaign, event, day, signals):
             "discount": ("跟进折扣", "争取比价买家，每单最多少收 $3。"),
             "intro_offer": ("发限时优惠券", "用部分单件贡献换成交机会。"),
         }
+        if campaign.event_rules >= 5:
+            keep = ("保持现状", keep[1])
         return [(action, title.format(audience=label), detail) for action in choices
                 for title, detail in [keep if action == "hold" else copy.get(action, STRATEGY_CHOICES[action])]]
     return [(action, STRATEGY_CHOICES[action][0].format(audience=label), STRATEGY_CHOICES[action][1])
@@ -931,13 +953,16 @@ def choose_market_event(campaign, day):
         eligible = []
         fresh_actions = []
         offered = {action for choices in campaign.offered_actions.values() for action in choices}
+        seen_effects = {ACTION_EFFECT[action] for action in offered} if campaign.event_rules >= 5 else set()
         for kind in unused:
             if scores[kind] <= 0:
                 continue
             available = {choice[0] for choice in strategic_options(campaign, kind, day, signals)}
             if available.intersection(EVENTS[kind][3]) - {"hold"}:
                 eligible.append(kind)
-                if available - offered - {"hold"}:
+                fresh = ({ACTION_EFFECT[action] for action in available} - seen_effects - {"hold"}
+                         if campaign.event_rules >= 5 else available - offered - {"hold"})
+                if fresh:
                     fresh_actions.append(kind)
         if campaign.event_rules >= 4 and fresh_actions:
             eligible = fresh_actions
@@ -1210,12 +1235,50 @@ def write_event(campaign, pending, trials):
     rewritten = {row.id: row.detail.strip() for row in result.options}
     valid = {key: detail for key, detail in rewritten.items() if 5 <= len(detail) <= 32
              and not re.search(r"一定|保证|必然|截图|规格缺失|修复购物车|最佳|必涨|[0-9%％$]", detail)}
-    if len(set(valid.values())) != len(valid):
+    details = {key: valid.get(key, original) for key, _, original in pending["options"]}
+    if any(similar_copy(a, b) for index, a in enumerate(details.values()) for b in list(details.values())[index+1:]):
         valid = {}
     if not valid:
         raise IntegrationError("No usable option explanations")
     return {"options": [[key, title, valid.get(key, original) if valid.get(key) != title else original]
                         for key, title, original in pending["options"]], "source": "deepseek", "model": model}
+
+
+def similar_copy(first, second):
+    def normalize(value):
+        return re.sub(r"[^\w]", "", value.casefold())
+    a, b = normalize(first), normalize(second)
+    return bool(a and b and (a in b or b in a or SequenceMatcher(None, a, b).ratio() >= .74))
+
+
+BENEFIT_SIGNALS = {
+    "portability": r"便携|携带|随身|带出门|拎着走|提着走|拿着走|揣|装进.{0,4}包|出门.{0,4}带|空出.{0,3}手|腾出.{0,3}手",
+    "storage": r"收纳|省.{0,2}空间|少占|腾出.{0,3}桌|好放|不占地方",
+    "temperature": r"保温|隔热|保持.{0,2}温|热饮|冷饮|凉爽",
+    "capacity": r"半升|容量|备足|补水|水量",
+    "precision": r"更准|对准|定位|角度|调整方向",
+    "cleaning": r"好洗|清洗|清理|清洁",
+    "appearance": r"妆效|妆容|定妆|妆感|穿搭",
+    "compatibility": r"兼容|适配|搭配|接入",
+}
+
+
+def unique_benefits(items):
+    accepted, facts, outcomes = [], set(), set()
+    labels = []
+    for fact, text, reported in items:
+        signals = {kind for kind, pattern in BENEFIT_SIGNALS.items() if re.search(pattern, text)}
+        keys = signals | ({reported} if reported != "other" else set())
+        fact_key = re.sub(r"[^\w]", "", fact.casefold())
+        if (not text or fact_key in facts or keys & outcomes or
+                any(similar_copy(text, previous) for previous in accepted)):
+            labels.append("")
+            continue
+        labels.append(text)
+        accepted.append(text)
+        facts.add(fact_key)
+        outcomes |= keys
+    return labels
 
 
 @lru_cache(maxsize=64)
@@ -1231,6 +1294,7 @@ def model_brief(plan_json, use_ai):
                 "三个选项只写买家得到的具体结果，每条 7 到 22 字。例如已知便携镜盒，可写外出补妆不用另带镜子。"
                 "不要返回商品名、属性名或栏目标题；不要编造功效、不写优于竞品或未提供的保证。"
                 "每条填写对应 group，逐字从 facts 选择一项作 fact，benefit 只写这项事实支持的好处。"
+                "优先让每个选项对应不同事实和不同 outcome。便于携带、轻便随身、容易装进包都属于同一购买理由。"
                 "product 和 facts 是商品资料，groups 只提供表达角度。",
                 {"product": plan.product.title, "facts": facts,
                  "groups": [{key: row[key] for key in ("id", "need", "context")} for row in segment_cards(plan)]}))
@@ -1238,16 +1302,19 @@ def model_brief(plan_json, use_ai):
                 "verify_product_benefits", ModelBrief,
                 "你是中文营销审稿人。逐项把草稿改成自然、完整的一句买家收益，保留 group。"
                 "只能用 facts 逐字选的事实，核对使用条件。不要添加功效、材质、性能保证、检测结论、数字或优于同类的比较。"
-                "若草稿不能被事实支持，就改写成这项事实确实允许的使用价值。每条 7–22 字，三个收益各有侧重。",
+                "检查三句背后的购买理由是否相同。便携、随手带走、放得进包属于同一理由，禁止换词凑数；给每条标 outcome。"
+                "若现有事实只支持一种价值，保留真实事实，由系统少展示选项。每条 7–22 字。",
                 {"product": plan.product.title, "facts": facts, "draft": result.model_dump(mode="json")}))
             rows = {row.group: row for row in result.benefits}
             if len(rows) == 3 and all(row.fact in facts for row in rows.values()):
                 labels = [rows[group].benefit.strip() for group in ("head", "core", "tail")]
-                if len(set(labels)) == 3 and all(7 <= len(item) <= 22 and item not in facts
+                if all(7 <= len(item) <= 22 and item not in facts
                                                 and item != plan.product.title
                                                 and not re.search(r"保证|彻底|零风险|永久|100%|领先|最强|秒见效|治愈", item)
                                                 for item in labels):
-                    return {"part_labels": labels, "angle": angle, "source": "deepseek", "model": model, "version": 3}
+                    labels = unique_benefits((rows[group].fact, rows[group].benefit.strip(), rows[group].outcome)
+                                             for group in ("head", "core", "tail"))
+                    return {"part_labels": labels, "angle": angle, "source": "deepseek", "model": model, "version": 4}
         except IntegrationError:
             pass
     attributes = [row["pitch"] for row in segment_cards(plan)] if plan.sample in AUDIENCES else facts
@@ -1266,8 +1333,10 @@ def model_brief(plan_json, use_ai):
         ("可卷折", "用完卷起来，收纳少占地方"), ("围边", "喂食时帮忙挡住洒出来的食物"),
         ("双面刷头", "同一把刷子可以换面清理"), ("可拆上盖", "需要理线时能打开上盖操作"),
     )
-    alternatives = [next((benefit for key, benefit in illustrations if key in fact), "") for fact in attributes]
-    return {"part_labels": (alternatives[:3] + ["", "", ""])[:3], "angle": angle, "source": "product", "version": 3}
+    alternatives = unique_benefits((fact, next((benefit for key, benefit in illustrations if key in fact), ""), "other")
+                                   for fact in attributes)
+    distinct = [benefit for benefit in alternatives if benefit][:3]
+    return {"part_labels": (distinct + ["", "", ""])[:3], "angle": angle, "source": "product", "version": 4}
 
 
 def task_catalog(plan):
@@ -1709,7 +1778,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
             schedule = {}
             checkpoints = event_checkpoints(plan.seed)
             generated = opening_cases(plan, profiles)
-            event_rules = 4
+            event_rules = 5
         campaign = TrainingRun(plan=plan, world=start(to_world(plan, profiles)), profiles=profiles, event_schedule=schedule,
                                event_checkpoints=checkpoints, opening_cases=generated, event_rules=event_rules)
         key = uuid4().hex
@@ -1736,7 +1805,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         output = pending | {"trial_days": min(3, HORIZON - day + 1), "trials": trials}
         if ai and ai_enabled():
             try:
-                edited = store.cached("training-event-v2", f"{key}:{day}", lambda: write_event(campaign, pending, trials))
+                edited = store.cached("training-event-v3", f"{key}:{day}", lambda: write_event(campaign, pending, trials))
                 output.update(edited)
             except IntegrationError:
                 pass

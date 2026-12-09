@@ -1,5 +1,5 @@
 import {slabOf, cylinder, iso, segment, pathOf} from "./vendor/anatomy/iso-kit.mjs";
-import {mountStore} from "./campaign-store.mjs?v=22";
+import {mountStore} from "./campaign-store.mjs?v=23";
 
 const root=document.querySelector("#world-scene");
 const p={origin:[352,245],scale:2.08,azimuth:40,elevation:30};
@@ -43,7 +43,7 @@ function fallbackNeon(){
         <rect x="6" y="7" width="148" height="51" rx="25.5"/>
         <path d="M37 53h-4a21 21 0 0 1 0-42h5m85 0h4a21 21 0 0 1 0 42h-4"/>
         <text x="80" y="37" font-family="system-ui,sans-serif" font-weight="700" font-size="24" letter-spacing="1" text-anchor="middle">世界市場</text>
-        <text x="80" y="53" font-family="system-ui,sans-serif" font-weight="650" font-size="12" letter-spacing="2" text-anchor="middle">等你開拓</text>
+        <text x="80" y="53" font-family="system-ui,sans-serif" font-weight="650" font-size="12" letter-spacing="2" text-anchor="middle">美国营销</text>
       </g>
     </g></g>`;
 }
@@ -800,7 +800,7 @@ function update(hud){
   latest=hud;
   const {orders=0,camera:next="shop",people=[],products=[],product,shuffling}=hud;
   shopModel?.update({products,product,shuffling,people,selectedGuest:selectedIndex(),actor:hud.actor,orders,running:hud.running,
-    priceLabel:hud.priceLabel,event:hud.event??"",playing:Boolean(hud.playing),ended:Boolean(hud.ended)});
+    priceLabel:hud.priceLabel,event:hud.event??"",playing:Boolean(hud.playing),ended:Boolean(hud.ended),skin:hud.skin});
   shopModel?.paintRanking(hud.ranking);
   moveCamera(next,hud);
   if(orders!==previousOrders){previousOrders=orders;el("shipping-orders").innerHTML=parcels(orders);}

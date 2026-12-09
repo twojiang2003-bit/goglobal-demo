@@ -38,7 +38,9 @@
   };
   const draw=name=>'<svg class="ink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+inkIcons[name]+'</svg>';
   const stepIcons=["box","people","spark","tag","plan"];
-  const fresh=()=>({view:0,maxView:0,product:null,deck:[],persona:"head",pitch:0,pitchBrief:null,wording:"",price:null,manual:false,
+  const skinButtons=[...document.querySelectorAll(".intro-skins button")];
+  const skins=skinButtons.map(button=>button.dataset.value);
+  const fresh=()=>({view:0,maxView:0,skin:"main",product:null,deck:[],persona:"head",pitch:0,pitchBrief:null,wording:"",price:null,manual:false,
     route:"steady",tasks:{},seed:crypto.getRandomValues(new Uint32Array(1))[0],runId:null,replay:null,records:[],speed:2});
   function load(){
     try{
@@ -54,7 +56,18 @@
   let status=null, taskData=null, tagBusy=false, briefRequest=null, tasksRevision=0, personaRefinement=null;
   let leavingCounter=false, pricingError=false;
   if(!state.runId&&!state.manual&&state.view<4)state.price=null;
-  if(state.pitchBrief?.version!==3)state.pitchBrief=null;
+  if(state.pitchBrief&&state.pitchBrief.version!==4){
+    if(state.view>=3)state.replayPitchCopy??=state.pitchBrief.part_labels?.[state.pitch];
+    state.pitchBrief=null;
+  }
+  const entryUrl=new URL(location.href);
+  const requestedSkin=entryUrl.searchParams.get("skin");
+  if(!state.runId&&skins.includes(requestedSkin))state.skin=requestedSkin;
+  if(requestedSkin&&entryUrl.protocol!=="file:"){
+    entryUrl.searchParams.delete("skin");
+    history.replaceState(null,"",entryUrl);
+  }
+  if(!skins.includes(state.skin))state.skin=skins[0];
   const rankKey="goglobal.rank.cache.v1";
   let ranking=null, rankRequest=null, rankSlow=false;
   let rankingOpen=false, rankingTrigger;
@@ -366,7 +379,7 @@
     }
     const hud={day:run?.day??0,orders:run?.funnel.own_units??0,camera:shot,
       people:personas.map(row=>({...row,look:appearance(row)})),segment:current?.id,products:state.deck,product:state.product,shuffling,
-      actor:pending?.actor,event:pending?.type??"",ended:run?.day===30,playing,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):"",ranking:rankingPreview()};
+      actor:pending?.actor,event:pending?.type??"",ended:run?.day===30,playing,running:Boolean(run)&&!opening,priceLabel:run&&!opening?money(state.price,2):"",ranking:rankingPreview(),skin:state.skin};
     globalThis.campaignHud=hud;
     window.dispatchEvent(new CustomEvent("campaign:hud",{detail:hud}));
   }
@@ -502,10 +515,14 @@
     const target=button.querySelector(".intro-label");
     if(target.textContent!==label)target.textContent=label;
     button.disabled=entering;
+    for(const skin of skinButtons){
+      skin.setAttribute("aria-pressed",String(skin.dataset.value===state.skin));
+      skin.disabled=entering;
+    }
     el("intro-status").textContent=entering?"正在准备赛场，首次打开可能需要一点时间。":problem||"";
   }
   async function enterGame(){
-    if(fromFile){location.assign(publishedPlay);return;}
+    if(fromFile){const url=new URL(publishedPlay);url.searchParams.set("skin",state.skin);location.assign(url);return;}
     if(entering)return;
     if(!booted){
       entering=true;paintIntro();
@@ -744,8 +761,9 @@
     void coach();
   }
   function switchMatch(){
-    const {deck,records,speed}=state;
-    state={...fresh(),deck,records,speed};
+    const {deck,records,speed,skin}=state;
+    state={...fresh(),deck,records,speed,skin:skins[(skins.indexOf(skin)+1)%skins.length]};
+    opening=true;
     run=null;pricing=null;coachResult=null;coachLoading=false;eventCopy.clear();
     problem="";playing=false;clearTimeout(clock);pricingVersion++;taskData=null;briefRequest=null;
     personas=[];render({focus:true});
@@ -903,6 +921,9 @@
       return;
     }
     if(action==="intro"){void enterGame();return;}
+    if(action==="skin"&&opening&&skins.includes(value)){
+      state.skin=value;paintIntro();subjectScene();save();return;
+    }
     if(action==="zhihu-login"){void signIn();return;}
     if(action==="custom"){openDialog("custom");return;}
     if(action==="close"){dialog.close();return;}
@@ -1040,7 +1061,7 @@
   // Browsers block module imports from file URLs. The local bundle uses the same scene source.
   const scene=document.createElement("script");
   if(!fromFile)scene.type="module";
-  scene.src=fromFile?"./campaign-local-preview.js?v=2":"./campaign-scene.mjs?v=34";
+  scene.src=fromFile?"./campaign-local-preview.js?v=3":"./campaign-scene.mjs?v=35";
   document.head.append(scene);
   void fetchRanking();
   if(!fromFile)void boot();
