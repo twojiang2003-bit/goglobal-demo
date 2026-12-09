@@ -1104,7 +1104,7 @@
   // Browsers block module imports from file URLs. The local bundle uses the same scene source.
   const scene=document.createElement("script");
   if(!fromFile)scene.type="module";
-  scene.src=fromFile?"./campaign-local-preview.js?v=4":"./campaign-scene.mjs?v=36";
+  scene.src=fromFile?"./campaign-local-preview.js?v=5":"./campaign-scene.mjs?v=37";
   document.head.append(scene);
   void fetchRanking();
   if(!fromFile)void boot();

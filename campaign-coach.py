@@ -1657,7 +1657,7 @@ def create_game_app(database, *, public_origin=None, origin_secret=None, origin_
         media = {"media/storefront-preview.webp"} | {f"media/{key}.webp" for key in CATALOG} | {
             f"media/person-{i}.webp" for i in range(8)
         }
-        allowed |= {"campaign-scene.mjs", "campaign-store.mjs", "campaign-product.mjs", "campaign-world.css", "goglobal-mark.png", "vendor/anatomy/iso-kit.mjs", "vendor/anatomy/LICENSE",
+        allowed |= {"campaign-scene.mjs", "campaign-store.mjs", "campaign-characters.mjs", "campaign-product.mjs", "campaign-world.css", "goglobal-mark.png", "vendor/anatomy/iso-kit.mjs", "vendor/anatomy/LICENSE",
                     "vendor/three/three.module.min.js", "vendor/three/LICENSE", "models/water-bottle.mesh",
                     "vendor/open-peeps/female.svg", "vendor/open-peeps/male.svg", "vendor/open-peeps/neutral.svg",
                     "vendor/hanzi/roof-strokes.mjs"} | media
