@@ -1,5 +1,7 @@
 # GoGlobal · 美国营销模拟
 
+**[立即遊玩 GoGlobal](https://goglobal-engine.onrender.com/play/)**
+
 Cloudflare Pages 提供网站，Python 主机运行 30 天模拟。云版用 PostgreSQL 保存进度，本机用 SQLite。玩家通过浏览器会话保持进度。排行榜显示完赛时的知乎昵称或匿名代号，以及模拟利润、订单和投放花费。
 
 ## Cloudflare Pages
